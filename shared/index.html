@@ -264,6 +264,7 @@
   .menu .t span{display:block;font-size:16px;font-weight:700;margin-top:1px}
   .menu .t small{display:block;font-size:12px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .menu .go{color:var(--faint);font-size:18px}
+  .menu .soon{display:flex;align-items:center;gap:14px;background:var(--surface);border:1px dashed var(--line);border-radius:16px;padding:14px 16px;min-height:76px;opacity:.8}
   /* 게임이 넷 이상이면 촘촘하게 — 카드 위의 갈래 이름은 머리에 이미 있으니 뺀다 */
   .menu.dense{gap:8px} .menu.dense .t b{display:none} .menu.dense a{min-height:64px;padding:10px 14px}
   /* 여섯 이상 — 더 촘촘하게 (작은 폰에서 넘쳤다) */
@@ -452,7 +453,7 @@
       <!-- 누구에게나 — 마스터 계정이면 접속자 · 접속 기록이 더 보인다 (사용자 요청) -->
       <button class="mybtn" id="myBtn" type="button">마이페이지</button></div>
     <div class="stage" data-stage></div>
-    <!-- 갈래 둘 — 누르면 그 갈래의 목록 화면(#cat)이 열린다 (사용자 요청) -->
+    <!-- 갈래 셋 — 누르면 그 갈래의 목록 화면(#cat)이 열린다 (사용자 요청) -->
     <nav class="menu">
       <a href="#world" data-cat="world">
         <span class="ic" style="background:linear-gradient(135deg,#FFABB4,#FFED98,#94E2F1,#E7B5F2)">🌈</span>
@@ -462,6 +463,11 @@
       <a href="#project" data-cat="project">
         <span class="ic" style="background:#DCA94E;color:#1a1206">♠</span>
         <span class="t"><b>META PROJECT</b><span>메타 프로젝트</span><small>Memory Poker · Tower 13 · 어메이징 선데이 · Lucky 주사위 · 틀린그림찾기 · Pass the Wall</small></span>
+        <span class="go">›</span>
+      </a>
+      <a href="#metaverse" data-cat="metaverse">
+        <span class="ic" style="background:linear-gradient(135deg,#7FD3FF,#8B7CF6 55%,#F28BD0);color:#fff">🌐</span>
+        <span class="t"><b>METAVERSAL WORLD</b><span>메타버셜 월드</span><small>준비 중</small></span>
         <span class="go">›</span>
       </a>
     </nav>
@@ -561,6 +567,6 @@
     <div class="btns" id="myBtns"></div>
   </div>
 </div>
-<script type="module" src="js/studio.js?v=s58"></script>
+<script type="module" src="js/studio.js?v=s59"></script>
 </body>
 </html>

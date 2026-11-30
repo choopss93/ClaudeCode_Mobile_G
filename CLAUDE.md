@@ -141,8 +141,10 @@
     Poker(Meta Project)는 캐릭터를 쓰지 않는다 — 이름 칸에는 포커에서 쓰던 이름,
     처음이면 아이디.
   - 메뉴의 '캐릭터 꾸미기' 는 캐릭터를 만든 뒤에만 보인다.
-  - **메뉴는 갈래 둘이다** (사용자 요청) — Metaversal Studio › **META WORLD** › 무지개 정원,
-    Metaversal Studio › **META PROJECT** › Memory Poker · Tower 13 · 어메이징 선데이 · Lucky 주사위 · 틀린그림찾기 · Pass the Wall. 첫 메뉴에는 갈래만 두고,
+  - **메뉴는 갈래 셋이다** (사용자 요청) — Metaversal Studio › **META WORLD** › 무지개 정원,
+    Metaversal Studio › **META PROJECT** › Memory Poker · Tower 13 · 어메이징 선데이 · Lucky 주사위 · 틀린그림찾기 · Pass the Wall,
+    Metaversal Studio › **METAVERSAL WORLD**(메타버셜 월드, `#metaverse`) — 아직 비어 있다 (사용자 요청: '준비 중' 화면만).
+    `items` 가 비면 목록 자리에 점선 카드 '준비 중이에요'(`.soon`, 누를 수 없음)를 그린다. 캐릭터 자리는 비운다. 첫 메뉴에는 갈래만 두고,
     누르면 그 갈래의 목록 화면(`#cat`, `openCat`)이 열린다. 목록은 `studio.js` 의 `CATS`
     한 곳 — 게임을 더할 때 그 갈래에 한 줄. 갈래 이름은 영어 철자 그대로.
   - 목록 화면은 주소에 `#world` · `#project` 를 단다. 게임의 '뒤로' 가 그리로 돌아온다

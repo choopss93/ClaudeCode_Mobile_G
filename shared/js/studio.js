@@ -402,7 +402,9 @@ const CATS = {
     { href: 'game/lucky/', ic: '🎲', icStyle: 'background:linear-gradient(135deg,#7ED67E,#5EC2F0 55%,#B48CF0);color:#141414', name: 'Lucky 주사위', desc: '주사위 넷으로 길을 올라요 · 한 번만 더?' },
     { href: 'game/spot/', ic: '🔍', icStyle: 'background:linear-gradient(135deg,#A9DCFF,#9BD27F 60%,#FFC93C);color:#141414', name: '틀린그림찾기', desc: '3분 동안 외우고 바뀐 곳 다섯 찾기' },
     { href: 'game/wall/', ic: '🧱', icStyle: 'background:linear-gradient(135deg,#E8C99A,#C99566 55%,#8A5A3C);color:#141414', name: 'Pass the Wall', desc: '벽으로 막고 피해서 먼저 건너가기 · 팀전' }
-  ] }
+  ] },
+  // 새 갈래 — 안은 아직 비어 있다 (사용자 요청: '준비 중' 화면만). 방을 더할 때 items 에 한 줄.
+  metaverse: { label: 'METAVERSAL WORLD', name: '메타버셜 월드', sub: '새로 여는 메타버스 공간', ic: '🌐', icStyle: 'background:linear-gradient(135deg,#7FD3FF,#8B7CF6 55%,#F28BD0);color:#fff', items: [] }
 };
 const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let catKey = '';
@@ -426,7 +428,8 @@ function openCat(key){
   $('#catList').innerHTML = c.items.map(it => `<a href="${it.href}">
     <span class="ic" style="${it.icStyle}">${it.ic}</span>
     <span class="t"><b>${c.label}</b><span>${escH(it.name)}</span><small>${escH(it.desc)}</small></span>
-    <span class="go">›</span></a>`).join('');
+    <span class="go">›</span></a>`).join('') || `<div class="soon"><span class="ic" style="${c.icStyle || ''}">${c.ic || '🌐'}</span>
+    <span class="t"><b>${c.label}</b><span>준비 중이에요</span><small>곧 열려요 · 조금만 기다려 주세요</small></span></div>`;
   history.replaceState(null, '', location.pathname + '#' + key);   // 새로 고쳐도 이 목록에 머문다
   show('cat');
 }
