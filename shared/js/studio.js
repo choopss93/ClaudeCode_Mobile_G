@@ -447,14 +447,15 @@ $('#catMake').onclick = () => {
 let photoB64 = '', photoMade = null, genInfo = null, genBusy = false;
 const photoBase = () => { const ch = charOf(account); return ch ? { ...ch } : blankChar(); };
 function paintLeft(){
-  $('#photoLeft').innerHTML = genInfo ? `남은 횟수 <b>${Math.max(0, genInfo.left)}</b>회` : '남은 횟수 –';
+  $('#photoLeft').innerHTML = !genInfo ? '남은 횟수 –' : genInfo.unlimited ? '남은 횟수 <b>무제한</b> (마스터)'
+                            : `남은 횟수 <b>${Math.max(0, genInfo.left)}</b>회`;
 }
 function paintUse(){
   const u = $('#photoUse');
   if (genBusy){ u.disabled = true; u.textContent = '짓는 중…'; return; }
   if (photoMade){ u.disabled = false; u.textContent = '이 캐릭터로 저장 ›'; return; }
   u.disabled = !photoB64 || !!(genInfo && genInfo.left <= 0);
-  u.textContent = !photoB64 ? '사진을 골라 주세요' : genInfo && genInfo.left <= 0 ? '남은 횟수가 없어요' : '✨ AI 로 만들기 · 1회';
+  u.textContent = !photoB64 ? '사진을 골라 주세요' : genInfo && genInfo.left <= 0 ? '남은 횟수가 없어요' : genInfo && genInfo.unlimited ? '✨ AI 로 만들기' : '✨ AI 로 만들기 · 1회';
 }
 async function loadGens(all){
   try { genInfo = await getJson('/api/gens' + (all ? '?all=1' : '')); } catch (e){ genInfo = genInfo || null; throw e; }

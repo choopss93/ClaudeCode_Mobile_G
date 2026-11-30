@@ -181,7 +181,7 @@
     범위를 바로잡는다 (160개까지). **맨몸 치수를 바꾸면 `SYSTEM` 의 숫자도 같이 고칠 것** — AI 는 그 숫자에 맞춰 옷을 짓는다.
   - 1~2분 걸리므로 응답은 흘려 보낸다 — 8초마다 빈칸, 끝에 JSON 한 덩어리 (`TransformStream`). 일은 `ctx.waitUntil` 로 끝까지 마친다
     (`worker.js` 가 `ctx` 를 넘긴다). 같은 사람이 동시에 둘은 못 돌린다 (`busy`, 워커 기억).
-  - 횟수 `user.gen = {used, extra}`, 남은 것 = `FREE`(2) + extra − used. **만들어진 뒤에만** 하나 쓴다 (AI 가 실패하면 그대로).
+  - 횟수 `user.gen = {used, extra}`, 남은 것 = `FREE`(2) + extra − used. **만들어진 뒤에만** 하나 쓴다 (AI 가 실패하면 그대로). **마스터는 제한 없다** (사용자 요청 — `room` 이 무한, 화면에는 '무제한 (마스터)', 쓴 수는 그대로 센다).
   - KV: `gmod:<id>` 모델(owner · at · hidden · parts …) · `gimg:<id>` 사진(640px JPEG). 계정에는 번호 목록 `user.gens`.
     사진은 **올린 사람과 마스터만** 본다 (`/api/gimg`). 모델 조각은 누구나 받는다 (`/api/model` — 정원에서 남의 화면에도 보여야 한다).
     **입기는 올린 사람과 마스터만** — `PUT /api/me` 가 `checkMid` 로 따져 남의 `mid` 는 벗긴다.

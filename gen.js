@@ -133,6 +133,9 @@ export async function handleGen(request, env, ctx, { path, method, readUser, sav
   const user = await readUser();
   if (!user) return fail('다시 로그인해 주세요', 401);
   const admin = isAdmin(user.id);
+  // 마스터는 횟수 제한 없이 만든다 (사용자 요청) — 쓴 수(used)는 그대로 센다
+  const room = u => admin ? Infinity : left(u);
+  const shown = u => admin ? 999 : left(u);
 
   if (path === '/api/credit' && method === 'POST'){
     if (!admin) return fail('마스터만 할 수 있어요', 403);
@@ -179,7 +182,7 @@ export async function handleGen(request, env, ctx, { path, method, readUser, sav
       if (m) items.push({ id, owner: m.owner, at: m.at, name: m.name, summary: m.summary, gender: m.gender, hidden: !!m.hidden });
     }
     items.sort((a, b) => b.at - a.at);
-    return json({ left: left(user), free: FREE, used: (user.gen && user.gen.used) | 0, extra: (user.gen && user.gen.extra) | 0, items });
+    return json({ left: shown(user), unlimited: admin, free: FREE, used: (user.gen && user.gen.used) | 0, extra: (user.gen && user.gen.extra) | 0, items });
   }
 
   if (path === '/api/gimg' && method === 'GET'){
@@ -205,7 +208,7 @@ export async function handleGen(request, env, ctx, { path, method, readUser, sav
 
   if (path === '/api/gen' && method === 'POST'){
     if (!env.ANTHROPIC_API_KEY) return fail('사진으로 만들기가 아직 준비되지 않았어요 (AI 열쇠가 없어요)', 503);
-    if (left(user) <= 0) return fail('남은 횟수가 없어요 — 추가 구매 후 다시 해 주세요', 402);
+    if (room(user) <= 0) return fail('남은 횟수가 없어요 — 추가 구매 후 다시 해 주세요', 402);
     if (busy.has(user.id)) return fail('이미 만드는 중이에요 — 잠시만 기다려 주세요', 429);
     const b = await body(request);
     const b64 = String(b.img || '').replace(/^data:image\/jpeg;base64,/, '');
@@ -222,14 +225,14 @@ export async function handleGen(request, env, ctx, { path, method, readUser, sav
         const m = await askClaude(env, b64);
         const id = newId();
         const fresh = (await getUser(env, user.id)) || user;      // 그 사이에 바뀐 계정 위에 적는다
-        if (left(fresh) <= 0) throw new Error('남은 횟수가 없어요');
+        if (room(fresh) <= 0) throw new Error('남은 횟수가 없어요');
         await env.ACCOUNTS.put('gimg:' + id, Uint8Array.from(atob(b64), ch => ch.charCodeAt(0)));
         await env.ACCOUNTS.put('gmod:' + id, JSON.stringify({ ...m, id, owner: fresh.id, at: Date.now(), hidden: false }));
         fresh.gen = fresh.gen || { used: 0, extra: 0 };
         fresh.gen.used = (fresh.gen.used | 0) + 1;
         fresh.gens = [id, ...(fresh.gens || [])].slice(0, 500);
         await saveUser(env, fresh);
-        out = { ok: true, left: left(fresh), model: { id, name: m.name, summary: m.summary, gender: m.gender, skin: m.skin, hairColor: m.hairColor, parts: m.parts } };
+        out = { ok: true, left: shown(fresh), unlimited: admin, model: { id, name: m.name, summary: m.summary, gender: m.gender, skin: m.skin, hairColor: m.hairColor, parts: m.parts } };
       } catch (err){
         out = { error: err.message || '만들지 못했어요' };
       } finally { busy.delete(user.id); clearInterval(beat); }
