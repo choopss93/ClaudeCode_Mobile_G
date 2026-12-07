@@ -1535,6 +1535,12 @@ function begin(myName, petName, petSpec, friends, myLook){
     // 재주가 먼저다. "콩이야 앉아" 면 부르는 대신 와서 앉는다.
     if (!order(text)) callByName(text);
   });
+  /* 키보드가 열린 채 '말하기' 를 누르면 손가락이 닿는 순간 입력칸이 초점을 잃어 키보드가 내려가고, 단추가 따라 내려가
+     그 톡은 빈 데 떨어졌다 — 두 번 눌러야 말이 나갔다 (사용자 지적). 점프 단추처럼 누르는 순간 초점을 지키고, 손을 뗄 때 보낸다 */
+  const sayBtn = chatForm.querySelector('button[type=submit]');
+  sayBtn.addEventListener('mousedown', e => e.preventDefault());
+  sayBtn.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  sayBtn.addEventListener('touchend', e => { e.preventDefault(); chatForm.requestSubmit(); }, { passive: false });
   // 폰에는 Enter 키가 없으니 키보드 단축키는 마우스 쪽에서만 쓴다
   addEventListener('keydown', e => {
     if (e.code === 'Space' && document.activeElement !== chatIn && !e.repeat){ e.preventDefault(); jump.want = true; return; }
