@@ -641,6 +641,7 @@ function show(){
   $('#naming').hidden = !auth || !!pet || !naming;
   $('#home').hidden = !auth || !pet;
   if (!auth){ paintAuth(); return; }
+  document.querySelectorAll('.meId').forEach(e => { e.textContent = (auth.id === 'MASTER' ? '👑 ' : '') + auth.id; });
   lastArt = '';
   if (pet){ paintHome(); checkEvolve(); }
   else if (naming) paintNaming();
