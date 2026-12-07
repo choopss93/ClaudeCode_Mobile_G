@@ -11,6 +11,19 @@
  *   POST /api/raise/logout-all                 모든 기기 로그아웃 (계정열쇠를 바꾼다)
  *   POST /api/raise/delete   {pw}              계정 지우기
  *
+ * 친구 (사용자 요청 — 구경 · 파이트 · 채팅 · 차단 · 삭제 · 함께 있기). 모두 로그인한 사람만, 모두 POST.
+ *   social                         친구 목록(접속 · 아이 · 마지막 글 번호) · 받은/보낸 신청 · 차단 · 파이트 신청 · 함께 있기 · 내 전적
+ *   fr-req {to} · fr-ok {id} · fr-no {id} · fr-del {id} · fr-block {id} · fr-unblock {id}
+ *   view {id}                      친구의 아이 · 능력치 · 전적
+ *   chat {id, before?} · say {id, text}
+ *   fight-ask {to} · fight-ok {id} · fight-no {id} · fight-cancel · fight · move {i, turn} · fight-quit · fight-done
+ *   tg-ask {to} · tg-ok {id} · tg-no {id} · tg-end      함께 있기 — 둘 다 받아들이면 서로의 화면에 함께 보인다
+ * 실시간은 화면이 묻는다 (평소 15초, 채팅 3초, 파이트 1.2초). 웹소켓을 쓰지 않는 것은 단순하게 두려는 것 —
+ * 객체 하나가 모두를 받으므로 접속 표시(`seen`)도 기억 하나로 된다.
+ * 친구 관계 · 전적은 계정 줄과 **따로** `soc` 표에 둔다 (아이 저장과 겹쳐 쓰지 않게). 글은 `chat` 표 (짝마다 300개까지),
+ * 파이트는 `fight` 표 — 모두 계정과 같은 방식으로 열쇠는 HMAC, 내용은 AES-GCM 으로 잠근다.
+ * 요청은 하나씩 차례로 처리한다 (`serial`) — 두 계정을 함께 고치는 일이 섞이지 않게.
+ *
  * 복구 코드 (사용자 요청) — 가입할 때 한 번만 보여 주는 16자리(약 78비트). 비밀번호를 잊었을 때
  * 되찾는 **유일한 길**이다. 이메일 같은 개인정보를 받지 않으므로, 복구 코드까지 잃으면 계정을 새로 만든다.
  *
@@ -34,6 +47,7 @@
  * 마스터는 지울 수 없고, '관리' (`POST /api/raise/stats`) 를 볼 수 있다.
  */
 import { DurableObject } from 'cloudflare:workers';
+import * as B from './shared/raise/js/battle.js';
 
 const ID_RE = /^[A-Z0-9_]{3,16}$/;
 const ID_WHY = '아이디는 영문 대문자 · 숫자 · _ 로 3~16자예요';
@@ -48,7 +62,13 @@ const ITER = 10000;            // 계정마다 횟수를 적어 둔다 (u.iter) 
 const TOKEN_DAYS = 30;
 const MAX_BODY = 48 * 1024;
 const WINDOW = 10 * 60 * 1000;
+const FR_MAX = 100, IN_MAX = 50, BLOCK_MAX = 200, CHAT_KEEP = 300, MSG_MAX = 120, ONLINE_MS = 45000;
 const enc = new TextEncoder(), dec = new TextDecoder();
+const rm = (a, x) => (a || []).filter(v => v !== x);
+const addTo = (a, x, max) => { a = rm(a, x); a.unshift(x); return a.slice(0, max); };
+/** 남에게 보여 줄 아이 — 이름 · 종류 · 모습만 */
+const cardOf = p => p && typeof p === 'object' && p.type ? { name: String(p.name || '').slice(0, 10), type: String(p.type), sp: p.sp | 0,
+  stage: Math.max(0, Math.min(7, p.stage | 0)), hue: p.hue | 0, sick: !!p.sick, asleep: !!p.asleep, born: +p.born || 0 } : null;
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const rand = n => crypto.getRandomValues(new Uint8Array(n));
@@ -106,9 +126,95 @@ export class RaiseVault extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.tries = new Map();
+    this.seen = new Map();          // 아이디 → 마지막으로 다녀간 때 (접속 표시)
+    this.pc = new Map();            // 아이디 → { at, card } 잠깐 기억 (친구 목록을 물을 때마다 계정을 풀지 않게)
+    this.q = Promise.resolve();
     ctx.blockConcurrencyWhile(async () => {
       this.sql.exec('CREATE TABLE IF NOT EXISTS acct (k TEXT PRIMARY KEY, data TEXT NOT NULL)');
+      this.sql.exec('CREATE TABLE IF NOT EXISTS soc (k TEXT PRIMARY KEY, data TEXT NOT NULL)');
+      this.sql.exec('CREATE TABLE IF NOT EXISTS chat (k TEXT NOT NULL, n INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (k, n))');
+      this.sql.exec('CREATE TABLE IF NOT EXISTS fight (k TEXT PRIMARY KEY, data TEXT NOT NULL)');
     });
+  }
+  /** 하나씩 차례로 — 앞의 것이 끝나야 다음 것을 시작한다 */
+  serial(fn){ const r = this.q.then(fn); this.q = r.catch(() => {}); return r; }
+
+  /* ─── 친구 · 전적 (soc) ─── */
+  async socKey(id){ return b64u(await this.mac('soc:' + id)); }
+  async loadSoc(id){
+    const k = await this.socKey(id);
+    const row = this.sql.exec('SELECT data FROM soc WHERE k = ?', k).toArray()[0];
+    const got = row ? await this.open(k, row.data) : null;
+    const s = { f: [], i: [], o: [], b: [], ti: [], to: null, tg: null, fq: null, fo: null, fight: null, bt: { w: 0, l: 0, pts: {}, rest: 0, pid: 0 },
+      ...(got && got.id === id ? got : {}), id };
+    return { k, s };
+  }
+  async storeSoc(x){ this.sql.exec('INSERT OR REPLACE INTO soc (k, data) VALUES (?, ?)', x.k, await this.seal(x.k, x.s)); }
+  async card(id){
+    const c = this.pc.get(id);
+    if (c && Date.now() - c.at < 20000) return c.card;
+    const got = await this.load(id);
+    const card = got ? cardOf(got.u.pet) : null;
+    this.pc.set(id, { at: Date.now(), card, gone: !got });
+    if (this.pc.size > 5000) this.pc.clear();
+    return card;
+  }
+  online(id){ return Date.now() - (this.seen.get(id) || 0) < ONLINE_MS; }
+  async pairKey(a, b){ return b64u(await this.mac('pair:' + [a, b].sort().join('|'))); }
+  chatN(k){ return this.sql.exec('SELECT MAX(n) AS n FROM chat WHERE k = ?', k).toArray()[0]?.n || 0; }
+  /** 아이가 바뀌었으면(새 알) 모은 점수를 비운다 — 전적(승 · 패)은 계정에 남는다 */
+  fixBt(s, pet){
+    const pid = pet ? +pet.born || 0 : 0;
+    if (s.bt.pid === pid) return false;
+    s.bt.pid = pid; s.bt.pts = {};
+    return true;
+  }
+  tidy(s, now){
+    let d = false;
+    if (s.fq && now - s.fq.at > B.ASK_MS){ s.fq = null; d = true; }
+    if (s.fo && now - s.fo.at > B.ASK_MS){ s.fo = null; d = true; }
+    return d;
+  }
+  /** 둘 사이를 모두 끊는다 (삭제 · 차단) */
+  cut(a, b){
+    for (const [x, y] of [[a, b], [b, a]]){
+      x.s.f = rm(x.s.f, y.s.id); x.s.i = rm(x.s.i, y.s.id); x.s.o = rm(x.s.o, y.s.id); x.s.ti = rm(x.s.ti, y.s.id);
+      if (x.s.tg === y.s.id) x.s.tg = null;
+      if (x.s.to === y.s.id) x.s.to = null;
+      if (x.s.fq && x.s.fq.id === y.s.id) x.s.fq = null;
+      if (x.s.fo && x.s.fo.id === y.s.id) x.s.fo = null;
+    }
+  }
+  async fightKey(fid){ return b64u(await this.mac('fight:' + fid)); }
+  async loadFight(fid){
+    if (!fid) return null;
+    const k = await this.fightKey(fid);
+    const row = this.sql.exec('SELECT data FROM fight WHERE k = ?', k).toArray()[0];
+    const f = row ? await this.open(k, row.data) : null;
+    return f && f.fid === fid ? { k, f } : null;
+  }
+  async storeFight(x){ this.sql.exec('INSERT OR REPLACE INTO fight (k, data) VALUES (?, ?)', x.k, await this.seal(x.k, x.f)); }
+  /** 끝난 판의 점수를 한 번만 준다 */
+  async pay(x){
+    const f = x.f;
+    if (!f.over || f.paid) return;
+    const now = Date.now();
+    f.got = {};
+    for (const k of ['a', 'b']){
+      const id = f[k].id;
+      if (!(await this.load(id))) continue;       // 지운 계정
+      const s = await this.loadSoc(id);
+      f.got[k] = B.reward(s.s.bt, f.win === id, now);
+      await this.storeSoc(s);
+    }
+    f.paid = true;
+  }
+  /** 파이트를 내 쪽에서 본 모습 — 상대가 고른 기술은 감춘다 */
+  fightView(f, me){
+    const mk = f.a.id === me ? 'a' : 'b', yk = mk === 'a' ? 'b' : 'a';
+    const pub = s => ({ id: s.id, name: s.name, type: s.type, sp: s.sp, stage: s.stage, hue: s.hue, st: s.st, hp: s.hp, au: s.au, du: s.du, last: s.last ?? -1 });
+    return { fid: f.fid, turn: f.turn, left: f.over ? 0 : Math.max(0, f.dl - Date.now()), log: f.log, over: f.over, win: f.win, why: f.why,
+      me: { ...pub(f[mk]), pick: f[mk].pick }, you: { ...pub(f[yk]), picked: f[yk].pick >= 0 }, got: f.got ? f.got[mk] || [] : [] };
   }
 
   /* ─── 열쇠 ─── */
@@ -199,7 +305,9 @@ export class RaiseVault extends DurableObject {
 
   out(u){ return { id: u.id, master: u.id === MASTER, pet: u.pet || null, book: u.book || [], rev: u.rev || 0 }; }
 
-  async fetch(request){
+  async fetch(request){ return this.serial(() => this.handle(request)); }
+
+  async handle(request){
     const path = new URL(request.url).pathname.replace('/api/raise/', '');
     const ip = request.headers.get('X-Ip') || 'local';
     let b = {};
@@ -267,8 +375,12 @@ export class RaiseVault extends DurableObject {
 
     if (path === 'me') return json(this.out(u));
 
+    this.seen.set(u.id, Date.now());
+    if (this.seen.size > 20000) for (const [k, v] of this.seen) if (Date.now() - v > ONLINE_MS) this.seen.delete(k);
+
     if (path === 'save'){
       if (this.over('w:' + u.id, 240)) return fail('잠시 뒤에 다시 해 주세요', 429);
+      this.pc.delete(u.id);
       if ((b.base | 0) !== (u.rev || 0)) return json({ conflict: true, ...this.out(u) }, 409);
       const pet = b.pet && typeof b.pet === 'object' ? b.pet : null;
       const book = Array.isArray(b.book) ? b.book.slice(0, 150) : [];
@@ -299,10 +411,270 @@ export class RaiseVault extends DurableObject {
     if (path === 'delete'){
       if (u.id === MASTER) return fail('마스터 계정은 지울 수 없어요', 403);
       if (this.over('f:' + u.id, 8, false) || !(await this.pwOk(u, b.pw))){ this.over('f:' + u.id, 8); return fail('비밀번호가 맞지 않아요', 401); }
+      await this.leaveAll(u);
       this.sql.exec('DELETE FROM acct WHERE k = ?', got.k);
+      this.pc.delete(u.id);
       return json({ ok: true });
     }
 
+    if (path.startsWith('fr-') || path.startsWith('tg-') || path.startsWith('fight') ||
+        ['social', 'view', 'chat', 'say', 'move'].includes(path)) return this.social(path, b, u);
+
     return fail('없는 길이에요', 404);
+  }
+
+  /** 지우는 계정 — 친구들의 목록에서 빠지고, 글을 지우고, 하던 파이트는 진다 */
+  async leaveAll(u){
+    const me = await this.loadSoc(u.id);
+    if (me.s.fight){
+      const x = await this.loadFight(me.s.fight);
+      if (x && !x.f.over){ B.end(x.f, x.f.a.id === u.id ? 'b' : 'a', `${u.id}(이)가 떠났어요`); await this.pay(x); await this.storeFight(x); }
+    }
+    const ids = new Set([...me.s.f, ...me.s.i, ...me.s.o, ...me.s.ti, me.s.tg, me.s.to, me.s.fq && me.s.fq.id, me.s.fo && me.s.fo.id].filter(Boolean));
+    for (const id of ids){
+      const you = await this.loadSoc(id);
+      if (!(await this.load(id))) continue;
+      this.cut(me, you);
+      await this.storeSoc(you);
+      this.sql.exec('DELETE FROM chat WHERE k = ?', await this.pairKey(u.id, id));
+    }
+    this.sql.exec('DELETE FROM soc WHERE k = ?', me.k);
+  }
+
+  async social(path, b, u){
+    const now = Date.now();
+    const me = await this.loadSoc(u.id);
+    const S = me.s;
+    let dirty = this.tidy(S, now);
+    const save = async (...xs) => { for (const x of xs) await this.storeSoc(x); };
+    const other = async raw => {
+      const id = normId(raw);
+      if (!ID_RE.test(id) || id === u.id) return null;
+      const acct = await this.load(id);
+      return acct ? { id, acct, soc: await this.loadSoc(id) } : null;
+    };
+    const isFriend = id => S.f.includes(id);
+
+    if (path === 'social'){
+      const f = [];
+      for (const id of S.f) f.push({ id, on: this.online(id), pet: await this.card(id), n: this.chatN(await this.pairKey(u.id, id)) });
+      let fight = null;
+      if (S.fight){
+        const x = await this.loadFight(S.fight);
+        if (x) fight = { fid: x.f.fid, over: x.f.over }; else { S.fight = null; dirty = true; }
+      }
+      if (dirty) await save(me);
+      return json({ f, i: S.i, o: S.o, b: S.b, ti: S.ti, to: S.to, fq: S.fq, fo: S.fo, fight,
+        tg: S.tg ? { id: S.tg, on: this.online(S.tg), pet: await this.card(S.tg) } : null,
+        bt: { w: S.bt.w | 0, l: S.bt.l | 0, pts: B.cleanPts(S.bt.pts), rest: S.bt.rest || 0 }, now });
+    }
+
+    /* ─── 친구 신청 · 받기 · 끊기 ─── */
+    if (path === 'fr-req'){
+      if (this.over('fr:' + u.id, 60)) return fail('잠시 뒤에 다시 해 주세요', 429);
+      const to = normId(b.to);
+      if (to === u.id) return fail('나 자신은 친구로 더할 수 없어요');
+      if (!ID_RE.test(to)) return fail(ID_WHY);
+      const y = await other(to);
+      if (!y) return fail('없는 아이디예요', 404);
+      if (S.b.includes(to)) return fail('차단한 아이디예요. 차단을 먼저 풀어 주세요');
+      if (isFriend(to)) return json({ ok: true, msg: '이미 친구예요' });
+      if (y.soc.s.b.includes(u.id)) return json({ ok: true, msg: '친구 신청을 보냈어요' });   // 막힌 줄 모르게
+      if (S.f.length >= FR_MAX) return fail(`친구는 ${FR_MAX}명까지예요`);
+      if (S.i.includes(to)){       // 상대가 먼저 보냈다 — 바로 친구
+        this.befriend(me, y.soc); await save(me, y.soc);
+        return json({ ok: true, msg: `${to}와(과) 친구가 되었어요`, friend: true });
+      }
+      if (y.soc.s.i.length >= IN_MAX && !y.soc.s.i.includes(u.id)) return fail('상대가 받은 신청이 너무 많아요');
+      y.soc.s.i = addTo(y.soc.s.i, u.id, IN_MAX); S.o = addTo(S.o, to, IN_MAX);
+      await save(me, y.soc);
+      return json({ ok: true, msg: '친구 신청을 보냈어요' });
+    }
+    if (path === 'fr-ok'){
+      const y = await other(b.id);
+      if (!y || !S.i.includes(y.id)){ S.i = rm(S.i, normId(b.id)); await save(me); return fail('신청이 없어졌어요', 404); }
+      if (S.f.length >= FR_MAX) return fail(`친구는 ${FR_MAX}명까지예요`);
+      this.befriend(me, y.soc); await save(me, y.soc);
+      return json({ ok: true });
+    }
+    if (path === 'fr-no' || path === 'fr-del' || path === 'fr-block'){
+      const id = normId(b.id);
+      if (!ID_RE.test(id) || id === u.id) return fail('잘못된 아이디예요');
+      const you = await this.loadSoc(id);
+      const exists = !!(await this.load(id));
+      if (path === 'fr-no'){ S.i = rm(S.i, id); S.o = rm(S.o, id); you.s.o = rm(you.s.o, u.id); you.s.i = rm(you.s.i, u.id); }
+      else {
+        this.cut(me, you);
+        this.sql.exec('DELETE FROM chat WHERE k = ?', await this.pairKey(u.id, id));
+        if (path === 'fr-block') S.b = addTo(S.b, id, BLOCK_MAX);
+      }
+      await save(me); if (exists) await save(you);
+      return json({ ok: true });
+    }
+    if (path === 'fr-unblock'){
+      S.b = rm(S.b, normId(b.id)); await save(me);
+      return json({ ok: true });
+    }
+
+    /* ─── 친구 구경 ─── */
+    if (path === 'view'){
+      const id = normId(b.id);
+      if (id !== u.id && !isFriend(id)) return fail('친구만 볼 수 있어요', 403);
+      const acct = id === u.id ? { u } : await this.load(id);
+      if (!acct) return fail('없는 아이디예요', 404);
+      const ys = id === u.id ? me : await this.loadSoc(id);
+      const pet = acct.u.pet;
+      if (this.fixBt(ys.s, pet)) await save(ys);
+      return json({ id, on: id === u.id || this.online(id), pet: cardOf(pet), st: pet ? B.statsOf(pet, ys.s.bt.pts) : null,
+        bt: { w: ys.s.bt.w | 0, l: ys.s.bt.l | 0, pts: B.cleanPts(ys.s.bt.pts), rest: ys.s.bt.rest || 0 },
+        why: B.whyNot(pet, ys.s.bt.rest, now), tg: S.tg === id, since: acct.u.at || 0 });
+    }
+
+    /* ─── 채팅 ─── */
+    if (path === 'chat' || path === 'say'){
+      const id = normId(b.id);
+      if (!isFriend(id)) return fail('친구와만 이야기할 수 있어요', 403);
+      const k = await this.pairKey(u.id, id);
+      if (path === 'say'){
+        if (this.over('say:' + u.id, 120)) return fail('너무 빨리 보내고 있어요. 잠시 뒤에 보내 주세요', 429);
+        const t = String(b.text || '').replace(/\s+/g, ' ').trim().slice(0, MSG_MAX);
+        if (!t) return fail('보낼 말을 적어 주세요');
+        const n = this.chatN(k) + 1;
+        this.sql.exec('INSERT INTO chat (k, n, data) VALUES (?, ?, ?)', k, n, await this.seal(k + ':' + n, { f: u.id, t, at: now }));
+        if (n > CHAT_KEEP) this.sql.exec('DELETE FROM chat WHERE k = ? AND n <= ?', k, n - CHAT_KEEP);
+      }
+      const before = Math.floor(+b.before) || 0;
+      const rows = (before > 0
+        ? this.sql.exec('SELECT n, data FROM chat WHERE k = ? AND n < ? ORDER BY n DESC LIMIT 31', k, before)
+        : this.sql.exec('SELECT n, data FROM chat WHERE k = ? ORDER BY n DESC LIMIT 31', k)).toArray();
+      const more = rows.length > 30;
+      const msgs = [];
+      for (const r of rows.slice(0, 30).reverse()){
+        const m = await this.open(k + ':' + r.n, r.data);
+        if (m) msgs.push({ n: r.n, me: m.f === u.id, t: m.t, at: m.at });
+      }
+      return json({ msgs, more, n: this.chatN(k), on: this.online(id) });
+    }
+
+    /* ─── 함께 있기 ─── */
+    if (path === 'tg-ask'){
+      const y = await other(b.to);
+      if (!y || !isFriend(y.id)) return fail('친구에게만 신청할 수 있어요', 403);
+      if (S.tg === y.id) return json({ ok: true, msg: '이미 함께 있어요' });
+      if (S.ti.includes(y.id)) return this.social('tg-ok', { id: y.id }, u);
+      y.soc.s.ti = addTo(y.soc.s.ti, u.id, 20); S.to = y.id;
+      await save(me, y.soc);
+      return json({ ok: true, msg: '함께 있기를 신청했어요' });
+    }
+    if (path === 'tg-ok'){
+      const y = await other(b.id);
+      if (!y || !S.ti.includes(y.id) || !isFriend(y.id)){ S.ti = rm(S.ti, normId(b.id)); await save(me); return fail('신청이 없어졌어요', 404); }
+      // 전에 함께 있던 사람들과는 헤어진다
+      for (const x of [me, y.soc]){
+        const old = x.s.tg;
+        if (old && old !== (x === me ? y.id : u.id)){ const o = await this.loadSoc(old); if (o.s.tg === x.s.id) o.s.tg = null; await save(o); }
+      }
+      S.tg = y.id; y.soc.s.tg = u.id;
+      S.ti = rm(S.ti, y.id); y.soc.s.ti = rm(y.soc.s.ti, u.id);
+      if (S.to === y.id) S.to = null;
+      if (y.soc.s.to === u.id) y.soc.s.to = null;
+      await save(me, y.soc);
+      return json({ ok: true });
+    }
+    if (path === 'tg-no'){
+      const id = normId(b.id);
+      S.ti = rm(S.ti, id);
+      if (ID_RE.test(id) && await this.load(id)){ const you = await this.loadSoc(id); if (you.s.to === u.id){ you.s.to = null; await save(you); } }
+      await save(me);
+      return json({ ok: true });
+    }
+    if (path === 'tg-end'){
+      const id = S.tg || S.to;
+      if (id && await this.load(id)){ const you = await this.loadSoc(id); if (you.s.tg === u.id) you.s.tg = null; you.s.ti = rm(you.s.ti, u.id); await save(you); }
+      S.tg = null; S.to = null;
+      await save(me);
+      return json({ ok: true });
+    }
+
+    /* ─── 파이트 ─── */
+    const live = async s => {          // 끝나지 않은 판이 있는가
+      if (!s.fight) return false;
+      const x = await this.loadFight(s.fight);
+      return !!(x && !x.f.over);
+    };
+    if (path === 'fight-ask' || path === 'fight-ok'){
+      const y = await other(path === 'fight-ask' ? b.to : b.id);
+      if (!y || !isFriend(y.id)) return fail('친구와만 싸울 수 있어요', 403);
+      const myPet = u.pet, yourPet = y.acct.u.pet;
+      if (this.fixBt(S, myPet)) dirty = true;
+      if (this.fixBt(y.soc.s, yourPet)) await save(y.soc);
+      const mine = B.whyNot(myPet, S.bt.rest, now);
+      if (mine){ if (dirty) await save(me); return fail('내 아이가 ' + mine); }
+      const yours = B.whyNot(yourPet, y.soc.s.bt.rest, now);
+      if (yours){ if (dirty) await save(me); return fail(`${y.id}의 아이가 ${yours}`); }
+      if (await live(S)) return fail('이미 파이트 중이에요');
+      if (await live(y.soc.s)) return fail(`${y.id}(은)는 다른 파이트 중이에요`);
+      if (path === 'fight-ask'){
+        if (this.over('fa:' + u.id, 40)) return fail('잠시 뒤에 다시 해 주세요', 429);
+        y.soc.s.fq = { id: u.id, at: now }; S.fo = { id: y.id, at: now };
+        await save(me, y.soc);
+        return json({ ok: true });
+      }
+      if (!S.fq || S.fq.id !== y.id) return fail('신청이 없어졌어요', 404);
+      const fid = b64u(rand(9));
+      const x = { k: await this.fightKey(fid), f: B.newFight(fid, B.side(y.id, yourPet, y.soc.s.bt.pts), B.side(u.id, myPet, S.bt.pts), now) };
+      await this.storeFight(x);
+      for (const old of [S.fight, y.soc.s.fight]) if (old) this.sql.exec('DELETE FROM fight WHERE k = ?', await this.fightKey(old));
+      S.fight = fid; y.soc.s.fight = fid; S.fq = null; y.soc.s.fo = null;
+      await save(me, y.soc);
+      return json({ ok: true, fight: this.fightView(x.f, u.id) });
+    }
+    if (path === 'fight-no'){
+      const id = normId(b.id);
+      if (S.fq && S.fq.id === id) S.fq = null;
+      if (ID_RE.test(id) && await this.load(id)){ const you = await this.loadSoc(id); if (you.s.fo && you.s.fo.id === u.id){ you.s.fo = null; await save(you); } }
+      await save(me);
+      return json({ ok: true });
+    }
+    if (path === 'fight-cancel'){
+      const id = S.fo && S.fo.id;
+      if (id && await this.load(id)){ const you = await this.loadSoc(id); if (you.s.fq && you.s.fq.id === u.id){ you.s.fq = null; await save(you); } }
+      S.fo = null; await save(me);
+      return json({ ok: true });
+    }
+    if (path === 'fight' || path === 'move' || path === 'fight-quit' || path === 'fight-done'){
+      const x = await this.loadFight(S.fight);
+      if (!x){ if (S.fight){ S.fight = null; await save(me); } return path === 'fight-done' ? json({ ok: true }) : fail('파이트가 없어요', 404); }
+      const f = x.f, mk = f.a.id === u.id ? 'a' : 'b';
+      if (path === 'fight-done'){
+        if (!f.over) return fail('아직 끝나지 않았어요');
+        S.fight = null; await save(me);
+        const yid = f[mk === 'a' ? 'b' : 'a'].id;
+        const you = await this.load(yid) ? await this.loadSoc(yid) : null;
+        if (!you || you.s.fight !== f.fid) this.sql.exec('DELETE FROM fight WHERE k = ?', x.k);
+        return json({ ok: true });
+      }
+      let changed = false;
+      if (path === 'move' && !f.over){
+        const i = Math.floor(+b.i);
+        if ((b.turn | 0) !== f.turn) return json({ fight: this.fightView(f, u.id), stale: true });
+        if (!(i >= 0 && i < 4)) return fail('잘못된 기술이에요');
+        f[mk].pick = i; f[mk].miss = 0; changed = true;
+      }
+      if (path === 'fight-quit' && !f.over){ B.end(f, mk === 'a' ? 'b' : 'a', `${f[mk].name || u.id}(이)가 항복했어요`); changed = true; }
+      if (B.settle(f, now)) changed = true;
+      if (f.over && !f.paid){ await this.pay(x); changed = true; }
+      if (changed) await this.storeFight(x);
+      return json({ fight: this.fightView(f, u.id) });
+    }
+
+    return fail('없는 길이에요', 404);
+  }
+
+  befriend(a, b){
+    for (const [x, y] of [[a, b], [b, a]]){
+      x.s.i = rm(x.s.i, y.s.id); x.s.o = rm(x.s.o, y.s.id);
+      x.s.f = addTo(x.s.f, y.s.id, FR_MAX);
+    }
   }
 }

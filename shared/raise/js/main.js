@@ -9,6 +9,7 @@
 import { TYPES, FORMS, FINAL, NEED, STATS, SPECIES_N, speciesOf, typeOf, newPet, advance, act, etaOf, rateOf, avgOf, traitOf, cleanPet } from './rules.js?v=3';
 import { draw, drawForm, drawEgg, svg } from './art.js?v=3';
 import { serverNow, syncClock } from '../../js/clock.js';
+import { initFriends } from './friends.js?v=1';
 
 const $ = s => document.querySelector(s);
 const AUTH = 'raise.auth', LEGACY = 'raise', LEGACY_BOOK = 'raise.book';
@@ -17,6 +18,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 let pet = null, pick = null, happyTill = 0, lastArt = '', bookPage = 0, sheetFor = null;
 let auth = readAuth(), rev = 0, dirty = false, pushing = false, bookList = [];
 let recShown = '', recNext = null;          // 한 번만 보여 주는 복구 코드와, 확인한 뒤 할 일
+let FR = null;                              // 친구 (friends.js)
 
 /* ─── 계정 · 저장 ─── */
 function readAuth(){
@@ -91,6 +93,7 @@ function forget(){
   if (auth) try { localStorage.removeItem(cacheKey()); } catch {}
   try { localStorage.removeItem(AUTH); } catch {}
   auth = null; pet = null; bookList = []; rev = 0; dirty = false;
+  if (FR) FR.stop();
   tab = 'login';                       // 다시 보이는 첫 화면은 로그인 탭 ('비밀번호를 잊었어요' 가 보이게)
 }
 function expired(){ forget(); closeSheetNow(); show(); authMsg('다시 로그인해 주세요'); }
@@ -347,8 +350,16 @@ function paintHome(){
   $('#zzz').hidden = !p.asleep;
   const mood = moodOf(p);
   const crack = p.stage === 0 ? Math.min(1, p.grow / NEED[0]) : 0;
-  const key = `${p.type}|${p.stage}|${p.sp}|${mood}|${p.stage === 0 ? Math.floor(crack * 3) : ''}`;
-  if (key !== lastArt){ lastArt = key; $('#petBox').innerHTML = svg(draw(p, mood), 'pet'); }
+  // 함께 있기 — 친구의 아이가 곁에 선다 (사용자 요청: 서로 받아들이면 화면에 함께 보인다)
+  const duo = FR && FR.duo(), dp = duo && duo.pet;
+  const dk = duo ? `${duo.id}|${dp ? [dp.type, dp.stage, dp.sp, dp.asleep, dp.sick, dp.name].join(',') : '-'}` : '';
+  const key = `${p.type}|${p.stage}|${p.sp}|${mood}|${p.stage === 0 ? Math.floor(crack * 3) : ''}|${dk}`;
+  if (key !== lastArt){
+    lastArt = key;
+    st.classList.toggle('duo', !!duo);
+    $('#petBox').innerHTML = svg(draw(p, mood), 'pet') + (duo ? `<button type="button" class="buddy" data-buddy="${esc(duo.id)}" aria-label="${esc(duo.id)}의 아이">${dp
+      ? svg(dp.stage === 0 ? drawEgg(dp.type) : drawForm(dp.type, dp.stage, dp.sp, dp.sick ? 'sick' : dp.asleep ? 'sleep' : 'happy')) : ''}<span><i class="${duo.on ? 'y' : ''}"></i>${esc(duo.id)}${dp ? ' · ' + esc(dp.name) : ' · 아이 없음'}</span></button>` : '');
+  }
 
   // 자라는 줄
   const g = $('#grow');
@@ -396,7 +407,12 @@ $('#grow').addEventListener('click', e => {
 
 // 그림을 톡 — 쓰다듬기 (알이면 따뜻하게)
 let petAt = 0;
+$('#stage').addEventListener('click', e => {
+  const b = e.target.closest('[data-buddy]');
+  if (b && FR) FR.view(b.dataset.buddy);
+});
 $('#stage').addEventListener('pointerdown', e => {
+  if (e.target.closest('.buddy')) return;
   if (!pet || performance.now() - petAt < 350) return;
   petAt = performance.now();
   advance(pet, serverNow());
@@ -436,6 +452,7 @@ sheet.addEventListener('click', async e => {
   const b = e.target.closest('[data-do]');
   if (!b) return;
   const d = b.dataset.do;
+  if (FR && await FR.click(d, b)) return;
   if (d === 'close') closeSheet();
   else if (d === 'prev'){ bookPage--; drawSheet(); }
   else if (d === 'next'){ bookPage++; drawSheet(); }
@@ -481,10 +498,12 @@ sheet.addEventListener('change', e => {
 sheet.addEventListener('input', e => {
   if (e.target.id === 'fId') e.target.value = cleanIdIn(e.target.value);
   if (e.target.id === 'fCode') e.target.value = e.target.value.toUpperCase();
+  if (e.target.id === 'frIdIn') e.target.value = cleanIdIn(e.target.value);
 });
 sheet.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target, msg = sheet.querySelector('.formMsg'), btn = f.querySelector('button[type=submit]');
+  if (FR && await FR.submit(f)) return;
   const say2 = t => { if (msg) msg.textContent = t; };
   const busy = on => { if (btn){ btn.disabled = on; } };
   if (f.id === 'forgotForm'){
@@ -519,6 +538,7 @@ function showRecovery(code, sub, next){
 }
 let recSub = '';
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-fr]') && FR){ FR.open(); return; }
   const o = e.target.closest('[data-open]');
   if (o){ bookPage = 0; openSheet(o.dataset.open); }
 });
@@ -537,9 +557,10 @@ const HOW = `<ol class="how">
   <li>가입할 때 받은 <b>복구 코드</b>로만 비밀번호를 되찾아요. 잃어버리면 새 계정을 만들어야 해요.</li>
 </ol>`;
 
-function drawSheet(){
+function drawSheet(refit = false){
   const T = $('#sheetTitle'), Sub = $('#sheetSub'), B = $('#sheetBody'), F = $('#sheetBtns');
   B.className = 'body';
+  if (FR && FR.draw(sheetFor, T, Sub, B, F, refit)) return;
   if (sheetFor === 'how'){
     T.textContent = '레이즈 안내';
     Sub.textContent = '알에서 깨어나 일곱 번째 모습까지 키우는 게임이에요.';
@@ -569,8 +590,9 @@ function drawSheet(){
   } else if (sheetFor === 'opt'){
     T.textContent = '⚙ 설정';
     Sub.textContent = pet ? `${pet.name} · ${dateOf(pet.born)}에 받은 알` : '';
-    B.innerHTML = pet ? `<div class="stack"><label for="renameIn" style="font-size:12px;color:var(--muted);font-weight:600">이름 바꾸기</label>
-      <input id="renameIn" class="field" maxlength="10" value="${esc(pet.name)}"></div>` : '';
+    B.innerHTML = (pet ? `<div class="stack"><label for="renameIn" style="font-size:12px;color:var(--muted);font-weight:600">이름 바꾸기</label>
+      <input id="renameIn" class="field" maxlength="10" value="${esc(pet.name)}"></div>` : '') +
+      `<div class="optrow"><button class="btn" data-open="how" type="button">ⓘ 안내</button><button class="btn" data-open="account" type="button">👤 계정</button></div>`;
     F.innerHTML = `<button class="btn" data-do="release" type="button">새 알 받기…</button><button class="btn primary" data-do="rename" type="button">저장</button>`;
   } else if (sheetFor === 'recovery'){
     T.textContent = '🔑 복구 코드';
@@ -597,6 +619,7 @@ function drawSheet(){
     const isM = auth && auth.id === 'MASTER';
     Sub.textContent = auth ? `${isM ? '👑 마스터 · ' : ''}아이디 ${auth.id} · 아이와 도감은 계정에 저장돼요` : '';
     B.innerHTML = `<div class="stack acc">${isM ? `<button class="btn" data-do="stats" type="button">👑 관리 · 가입한 계정 수</button>` : ''}
+      <button class="btn" data-open="how" type="button">ⓘ 레이즈 안내</button>
       <button class="btn" data-do="recNew" type="button">🔑 복구 코드 새로 받기</button>
       <button class="btn" data-do="logoutAll" type="button">📱 모든 기기에서 로그아웃</button>
       <button class="btn" data-do="logout" type="button">🚪 로그아웃</button>
@@ -643,6 +666,7 @@ function show(){
   if (!auth){ paintAuth(); return; }
   document.querySelectorAll('.meId').forEach(e => { e.textContent = (auth.id === 'MASTER' ? '👑 ' : '') + auth.id; });
   lastArt = '';
+  if (FR) FR.start();
   if (pet){ paintHome(); checkEvolve(); }
   else if (naming) paintNaming();
   else paintStart();
@@ -666,6 +690,19 @@ async function refresh(){
   if ((r.data.rev | 0) > rev){ adopt(r.data); show(); }
   else if (dirty) push();
 }
+
+const cardOf = p => p ? { name: p.name, type: p.type, sp: p.sp, stage: p.stage, hue: p.hue } : null;
+FR = initFriends({
+  $, esc, api,
+  auth: () => auth, pet: () => pet, petCard: () => cardOf(pet),
+  sheetFor: () => sheetFor,
+  openSheet: what => { bookPage = 0; openSheet(what); },
+  closeSheet, closeSheetNow,
+  redrawSheet: refit => { if (sheetFor) drawSheet(refit); },
+  expired,
+  duoChanged: () => { if (pet && !$('#home').hidden) paintHome(); },
+  fightEnded: () => { if (pet){ lastArt = ''; paintHome(); } },
+});
 
 (async () => {
   // 서버 시계에 맞춘 뒤에 흘린다 (못 닿으면 2.5초 뒤 폰 시계로)
