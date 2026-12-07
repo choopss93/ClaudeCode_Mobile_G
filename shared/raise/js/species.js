@@ -1,0 +1,156 @@
+/*
+ * 레이즈 — 종류마다 20가지 생명체 (사용자 요청: "1 생명체 당 총 20가지의 랜덤한 생명체 중 하나가 알에서 깨어난다").
+ * 알을 받을 때 몰래 하나를 뽑고(`sp`, 0~19), 깨어날 때 드러난다.
+ * 그림은 art.js 가 이 값들로 짓는다. **자리 번호가 저장된 아이 · 도감에 박히므로 끝에만 더하고, 가운데를 바꾸지 말 것.**
+ */
+
+const D = (name, fur, dark, belly, ears, tail, pattern, scarf) => ({ name, fur, dark, belly, ears, tail, pattern, scarf });
+const C = (name, fur, dark, belly, ears, pattern, iris) => ({ name, fur, dark, belly, ears, pattern, iris });
+const A = (name, fur, dark, belly, ears, horn, tail, spots, mask) => ({ name, fur, dark, belly, ears, horn, tail, spots, mask });
+const P = (name, pot, leafC, leaf, flower, petal, center) => ({ name, pot, leafC, leaf, flower, petal, center });
+const B = (name, larva, stripe, adult, c1, c2) => ({ name, larva, stripe, adult, c1, c2 });
+const M = (name, body, dark, shape, horn, eyes, wings, extra) => ({ name, body, dark, shape, horn, eyes, wings, extra });
+
+export const SPECIES = {
+  // 이름 · 털 · 짙은 색(귀 · 무늬) · 배 · 귀(flop 처진 · point 선 · round 둥근 · long 긴) · 꼬리(wag · curl · fluff) · 무늬(0 없음 · 1 점 · 2 눈 · 3 등) · 목도리
+  dog: [
+    D('콩떡멍', '#F1D7A8', '#B9824F', '#FFF6E6', 'flop', 'wag', 0, '#E5484D'),
+    D('시바랑', '#F0A85E', '#C2702E', '#FFF4E4', 'point', 'curl', 0, '#3E7BD9'),
+    D('초코칩', '#C99766', '#6B4428', '#F6E5CF', 'flop', 'wag', 1, '#F5C542'),
+    D('눈송이', '#FAFAFA', '#D8D8E2', '#FFFFFF', 'round', 'fluff', 0, '#7CB8F2'),
+    D('먹물이', '#4A4A52', '#2A2A30', '#F2F2F2', 'point', 'wag', 0, '#E5484D'),
+    D('삼색비글', '#F3E6D2', '#9A5E30', '#FFFFFF', 'long', 'wag', 3, '#5DBB7E'),
+    D('곰돌멍', '#A8774E', '#704A2C', '#E8C9A6', 'round', 'fluff', 0, '#F2936B'),
+    D('달마점', '#FFFFFF', '#2E2E36', '#FFFFFF', 'flop', 'wag', 1, '#E5484D'),
+    D('꿀떡이', '#E8B860', '#B98530', '#FFF0C8', 'round', 'curl', 0, '#9B6CFF'),
+    D('잿빛늑대', '#A9AEB8', '#5E6470', '#EEF0F4', 'point', 'fluff', 3, '#2D8C8C'),
+    D('딸기우유', '#FFD4DC', '#E78A9C', '#FFF4F6', 'flop', 'curl', 0, '#FF6F91'),
+    D('민트멍', '#BDEBD8', '#5EAE8E', '#F0FFF8', 'long', 'wag', 0, '#F5C542'),
+    D('구름멍', '#D6E8FF', '#8AAEDD', '#FFFFFF', 'round', 'fluff', 0, '#FFB3C1'),
+    D('호두', '#D8B48A', '#7A5230', '#F7EBDB', 'flop', 'wag', 2, '#3E7BD9'),
+    D('인절미', '#EBD6A6', '#BFA56A', '#FFF8E6', 'point', 'curl', 0, '#7CC79C'),
+    D('흑임자', '#3A3A3F', '#222226', '#BDBDC6', 'flop', 'fluff', 0, '#F5C542'),
+    D('별빛멍', '#3C4A7A', '#232C50', '#F5E9A8', 'point', 'wag', 1, '#F5C542'),
+    D('단풍멍', '#E07A4E', '#9E4626', '#FFE6D6', 'long', 'curl', 2, '#5DBB7E'),
+    D('레몬멍', '#FFE58A', '#D6B43C', '#FFFBE0', 'round', 'wag', 0, '#5DBB7E'),
+    D('라벤더멍', '#D9C8F2', '#9478C4', '#F8F3FF', 'flop', 'fluff', 1, '#FF8FA3'),
+  ],
+  // 이름 · 털 · 짙은 색 · 배 · 귀(tall · short · fold) · 무늬(0 단색 · 1 줄무늬 · 2 삼색 · 3 턱시도 · 4 포인트) · 눈동자
+  cat: [
+    C('치즈냥', '#F5B26B', '#D07A30', '#FFF3E4', 'tall', 1, '#5DA35D'),
+    C('회색냥', '#B8BCC6', '#7C818C', '#F2F2F4', 'tall', 1, '#E8B04A'),
+    C('턱시도냥', '#3A3A42', '#22222A', '#FFFFFF', 'tall', 3, '#7CC79C'),
+    C('삼색냥', '#FFFFFF', '#3A3A42', '#FFFFFF', 'tall', 2, '#E8B04A'),
+    C('샴냥', '#F4E7D2', '#6B4A36', '#FFFAF0', 'tall', 4, '#4A8FE7'),
+    C('까망냥', '#2E2E36', '#18181E', '#3A3A44', 'tall', 0, '#F5C542'),
+    C('하양냥', '#FFFFFF', '#E2E2EA', '#FFFFFF', 'tall', 0, '#4A8FE7'),
+    C('접힌귀냥', '#D8D2C8', '#8E857A', '#F6F2EC', 'fold', 1, '#E8B04A'),
+    C('고등어냥', '#9AA08E', '#4E5444', '#EEF0E6', 'tall', 1, '#9CCB5A'),
+    C('복숭아냥', '#FFC8B4', '#E8876A', '#FFF2EC', 'short', 0, '#5DA35D'),
+    C('솜털냥', '#F2EDE6', '#B8AE9F', '#FFFFFF', 'short', 0, '#3E7BD9'),
+    C('호랑냥', '#F0A050', '#3A2A1E', '#FFF1DE', 'short', 1, '#5DA35D'),
+    C('밤톨냥', '#9C6B48', '#5C3A24', '#E8CFB6', 'fold', 0, '#E8B04A'),
+    C('달무늬냥', '#3E4A72', '#262E4E', '#E8EEFF', 'tall', 4, '#F5C542'),
+    C('벚꽃냥', '#FFD9E4', '#E89AB0', '#FFF6F9', 'fold', 2, '#9B6CFF'),
+    C('민트냥', '#C8F0E0', '#6AB89A', '#F4FFFA', 'short', 1, '#E5484D'),
+    C('라떼냥', '#E4CCAE', '#A88460', '#FFF6EA', 'tall', 4, '#4A8FE7'),
+    C('보라냥', '#C9B4EE', '#8064B8', '#F6F1FF', 'tall', 3, '#F5C542'),
+    C('잿빛냥', '#8E939E', '#5A5E68', '#D8DBE2', 'fold', 0, '#E8B04A'),
+    C('노을냥', '#F7A07E', '#C25E3A', '#FFEADF', 'short', 2, '#7CC79C'),
+  ],
+  // 이름 · 털 · 짙은 색 · 배 · 귀(deer · bunny · bear · fox · mouse · sheep · panda · koala) · 뿔(antler · none · uni · goat · small) · 꼬리(puff · fox · none · squirrel) · 점 · 가면
+  animal: [
+    A('꽃사슴', '#C98A5A', '#7A4E30', '#F7E3CC', 'deer', 'antler', 'puff', 1, 0),
+    A('하얀토끼', '#FAFAFA', '#E0D8E0', '#FFE6EE', 'bunny', 'none', 'puff', 0, 0),
+    A('갈색곰', '#9C6A44', '#5E3C24', '#D8B490', 'bear', 'none', 'none', 0, 0),
+    A('붉은여우', '#E8844A', '#8E4422', '#FFF4EA', 'fox', 'none', 'fox', 0, 0),
+    A('판다', '#FFFFFF', '#2E2E36', '#FFFFFF', 'panda', 'none', 'none', 0, 1),
+    A('구름양', '#F6F2EA', '#7C7068', '#FFFFFF', 'sheep', 'goat', 'puff', 0, 0),
+    A('아기염소', '#E6DDCC', '#8C7E66', '#FFF8EC', 'deer', 'goat', 'puff', 0, 0),
+    A('유니콘', '#FFFFFF', '#D8C8F0', '#FFF4FA', 'deer', 'uni', 'fox', 0, 0),
+    A('너구리', '#9A8E80', '#3E3832', '#E2DCD2', 'fox', 'none', 'fox', 0, 1),
+    A('코알라', '#A9AEB6', '#6A707A', '#E6E8EC', 'koala', 'none', 'none', 0, 0),
+    A('다람쥐', '#C78450', '#6E4224', '#F6DEC4', 'mouse', 'none', 'squirrel', 0, 0),
+    A('생쥐', '#C8C4CC', '#8A8490', '#FFE6EE', 'mouse', 'none', 'none', 0, 0),
+    A('북극곰', '#F8FAFF', '#C8D4E6', '#FFFFFF', 'bear', 'none', 'none', 0, 0),
+    A('사막여우', '#F2D2A0', '#B08A54', '#FFF8EA', 'fox', 'none', 'fox', 0, 0),
+    A('얼룩송아지', '#FFFFFF', '#3A3A42', '#FFD4DC', 'deer', 'small', 'puff', 1, 0),
+    A('갈색토끼', '#C9A27A', '#7E5C3C', '#F4E6D4', 'bunny', 'none', 'puff', 0, 0),
+    A('별빛사슴', '#5A6AA8', '#2E3868', '#E8EEFF', 'deer', 'antler', 'puff', 1, 0),
+    A('분홍돼지', '#FFC4CF', '#E0889A', '#FFE6EB', 'mouse', 'none', 'none', 0, 0),
+    A('검은양', '#4A4A52', '#2A2A30', '#8E8E98', 'sheep', 'goat', 'puff', 0, 0),
+    A('황금사자', '#E8B860', '#A8742C', '#FFF0C8', 'bear', 'none', 'fox', 0, 0),
+  ],
+  // 이름 · 화분 · 잎 색 · 잎(round · point · heart · grass · big) · 꽃(daisy · tulip · sun · rose · bell · berry · cactus · lotus) · 꽃잎 · 가운데
+  plant: [
+    P('해바라기', '#D9774E', '#7CC05A', 'big', 'sun', '#FFD447', '#8A5A24'),
+    P('튤립', '#E8C8A0', '#6FB86A', 'point', 'tulip', '#FF6F91', '#FFD447'),
+    P('선인장', '#E3A070', '#5DAE6A', 'round', 'cactus', '#FF8FA3', '#FFD447'),
+    P('장미', '#B85A4A', '#4E9E5A', 'point', 'rose', '#E5484D', '#B8323A'),
+    P('벚꽃', '#9E7A64', '#86C26A', 'round', 'daisy', '#FFC9DA', '#FF8FA3'),
+    P('민들레', '#C9B48A', '#7CC05A', 'grass', 'sun', '#FFE04A', '#F2B232'),
+    P('클로버', '#8EC0A0', '#5AAE5A', 'heart', 'daisy', '#FFFFFF', '#E8EEDF'),
+    P('연꽃', '#6E9EC8', '#5DAE8A', 'round', 'lotus', '#FFB3C8', '#FFE27A'),
+    P('은방울꽃', '#D8D8E2', '#6FB86A', 'point', 'bell', '#FFFFFF', '#F4F4F8'),
+    P('수국', '#8FA8D8', '#6AB86A', 'big', 'daisy', '#9FB4FF', '#C9B4FF'),
+    P('몬스테라', '#F0EBE0', '#3E9E5A', 'big', 'berry', '#FFFFFF', '#E5484D'),
+    P('딸기', '#E8D4B4', '#5DAE5A', 'heart', 'berry', '#FFFFFF', '#E5484D'),
+    P('토마토', '#C87A4A', '#5DAE5A', 'point', 'berry', '#FFE27A', '#F0503C'),
+    P('라벤더', '#A898C8', '#7AB08A', 'grass', 'bell', '#B48CF0', '#8C64D8'),
+    P('코스모스', '#E0B8C8', '#7CC05A', 'grass', 'daisy', '#FF8FC8', '#FFD447'),
+    P('동백꽃', '#5A6A7A', '#2E7E4A', 'round', 'rose', '#F04A5A', '#FFD447'),
+    P('국화', '#C8A060', '#6AA85A', 'point', 'sun', '#FFFFFF', '#FFD447'),
+    P('바질', '#D88A5E', '#4EAE4A', 'heart', 'berry', '#FFFFFF', '#FFFFFF'),
+    P('다육이', '#8E7AB8', '#8ED0A0', 'round', 'cactus', '#FFD447', '#FF8F5A'),
+    P('무지개꽃', '#FFFFFF', '#7CC05A', 'big', 'tulip', '#9B6CFF', '#FFD447'),
+  ],
+  // 이름 · 애벌레 · 줄무늬 · 어른(butterfly · moth · bee · beetle · stag · ladybug · dragonfly · firefly · jewel) · 색 1 · 색 2
+  bug: [
+    B('호랑나비', '#9CD87A', '#3A3A30', 'butterfly', '#FFD447', '#2E2E30'),
+    B('배추흰나비', '#B8E890', '#6AA850', 'butterfly', '#FFFFFF', '#3A3A42'),
+    B('제비나비', '#7AC08A', '#2E4A3A', 'butterfly', '#3A4A6A', '#7CE0C8'),
+    B('모르포나비', '#8ED0E8', '#3A6A8A', 'butterfly', '#4A8FFF', '#B8E4FF'),
+    B('공작나비', '#F0B070', '#7A4A2A', 'butterfly', '#E86A4A', '#4A6AFF'),
+    B('누에나방', '#F4F0E6', '#C8C0B0', 'moth', '#FFFFFF', '#E0D8C8'),
+    B('달나방', '#C8F0C0', '#6AB86A', 'moth', '#B8F0B8', '#FFD4A0'),
+    B('꿀벌', '#FFE48A', '#3A2E1E', 'bee', '#FFC83A', '#2E2418'),
+    B('호박벌', '#F0C870', '#2E2418', 'bee', '#2E2418', '#FFD447'),
+    B('무당벌레', '#F08A7A', '#2E2E30', 'ladybug', '#E5484D', '#22222A'),
+    B('노랑무당', '#FFE07A', '#2E2E30', 'ladybug', '#FFC83A', '#22222A'),
+    B('장수풍뎅이', '#E8D4B0', '#8A6A44', 'beetle', '#6A3E22', '#3A2214'),
+    B('사슴벌레', '#D8C4A4', '#5A4430', 'stag', '#3A2A22', '#22160E'),
+    B('비단벌레', '#A8E0B8', '#3E8E5A', 'jewel', '#2EB88A', '#E04A8A'),
+    B('고추잠자리', '#F8B890', '#C2502E', 'dragonfly', '#E8503C', '#FFFFFF'),
+    B('밀잠자리', '#A8D0F0', '#3A6AA8', 'dragonfly', '#4A7AD8', '#FFFFFF'),
+    B('반딧불이', '#D8E0A0', '#4A4A3A', 'firefly', '#3A3A40', '#F8F070'),
+    B('부전나비', '#C8D8FF', '#6A7AC8', 'butterfly', '#9FB4FF', '#FFFFFF'),
+    B('분홍나방', '#FFD0E0', '#D87A9A', 'moth', '#FF9AC0', '#FFE6A0'),
+    B('황금풍뎅이', '#F8E8A0', '#B8902E', 'jewel', '#F5C542', '#E86A2E'),
+  ],
+  // 이름 · 몸 · 짙은 색 · 모양(blob · round · tall) · 뿔(curve · straight · one · antenna · ears · none) · 눈(1~3) · 날개(bat · feather · none · fin) · 더할 것(spots · flame · ice · star · moss · none)
+  monster: [
+    M('말랑슬라임', '#9FE0B0', '#4E9E6A', 'blob', 'none', 2, 'none', 'none'),
+    M('불꽃도깨비', '#FF9A6A', '#C24A2A', 'blob', 'curve', 2, 'bat', 'flame'),
+    M('얼음귀신', '#C8E8FF', '#6A9AC8', 'tall', 'straight', 2, 'feather', 'ice'),
+    M('독버섯몬', '#C89AE8', '#7A4AA8', 'round', 'none', 3, 'none', 'spots'),
+    M('구름몬', '#F4F6FF', '#A8B0D8', 'round', 'ears', 2, 'feather', 'none'),
+    M('젤리몬', '#FFB3D0', '#D86A94', 'blob', 'antenna', 2, 'none', 'star'),
+    M('외눈몬', '#8EC8F0', '#3E7AB0', 'round', 'one', 1, 'bat', 'none'),
+    M('번개몬', '#FFE45A', '#C8A01E', 'tall', 'straight', 2, 'bat', 'star'),
+    M('바다몬', '#7AD8E0', '#2E8E9A', 'blob', 'none', 2, 'fin', 'spots'),
+    M('숲도깨비', '#9CCB6A', '#5A8A2E', 'tall', 'curve', 3, 'none', 'moss'),
+    M('별똥몬', '#4A4A8A', '#262660', 'round', 'antenna', 3, 'feather', 'star'),
+    M('그림자몬', '#5A5A6A', '#2E2E3A', 'tall', 'curve', 1, 'bat', 'none'),
+    M('사탕몬', '#FFD0A0', '#E08A4A', 'round', 'ears', 2, 'none', 'spots'),
+    M('용암몬', '#E85A3A', '#8E2A1A', 'blob', 'straight', 3, 'bat', 'flame'),
+    M('이끼몬', '#A8C87A', '#6A8A3E', 'blob', 'one', 2, 'none', 'moss'),
+    M('달몬', '#F8F0C0', '#C8B86A', 'round', 'curve', 2, 'feather', 'star'),
+    M('보석몬', '#8AF0D8', '#2EA88E', 'tall', 'one', 3, 'feather', 'ice'),
+    M('호박몬', '#FFB04A', '#C26A1A', 'round', 'antenna', 3, 'none', 'none'),
+    M('유령몬', '#F0F0FA', '#B0B0C8', 'tall', 'none', 2, 'none', 'none'),
+    M('마왕몬', '#B48CF0', '#6A44B0', 'blob', 'curve', 3, 'bat', 'flame'),
+  ],
+};
+
+export const SPECIES_N = 20;
+export const speciesOf = (type, sp) => (SPECIES[type] || SPECIES.dog)[((sp | 0) % SPECIES_N + SPECIES_N) % SPECIES_N];

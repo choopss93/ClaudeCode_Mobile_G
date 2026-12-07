@@ -104,7 +104,40 @@
   #acts button.warn{border-color:#E5484D;background:rgba(229,72,77,.08)}
   .wrap > footer{margin-top:8px;padding-top:6px}
 
+  /* ─── 가입 · 로그인 — 자리마다 높이를 못 박아 탭을 바꿔도 들썩이지 않는다 ─── */
+  #auth header{padding-block:18px 10px}
+  #auth h1{font-size:30px}
+  #authArt{flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:center;gap:2%;container-type:size;padding-top:6px}
+  #authArt svg{height:min(100cqh,30cqw);width:min(100cqh,30cqw);flex:none}
+  .tabs{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--surface-2);border-radius:12px;margin-top:8px}
+  .tabs button{font:inherit;font-size:14px;font-weight:600;color:var(--muted);background:none;border:0;border-radius:9px;min-height:40px;cursor:pointer}
+  .tabs button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  #authForm{flex:none;display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  #authForm .field{min-height:46px;text-transform:none}
+  #idIn{text-transform:uppercase;letter-spacing:.04em}
+  .pw{position:relative}
+  .pw .field{padding-right:62px}
+  .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);font:inherit;font-size:12px;color:var(--muted);background:var(--surface-2);border:0;border-radius:8px;min-height:36px;min-width:50px;cursor:pointer}
+  .pw.off{visibility:hidden}
+  .hint{margin:0;height:16px;line-height:16px;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hint.good{color:#2E9E5A} .hint.bad{color:#E5484D}
+  #authBtn{min-height:48px;font-size:16px}
+
   /* ─── 창 ─── */
+  .rec{font:700 24px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;text-align:center;padding:14px 8px;border-radius:12px;
+    background:var(--accent-soft);color:var(--ink);border:1px dashed var(--accent);-webkit-user-select:all;user-select:all;white-space:nowrap}
+  .sheet .warnTxt{margin:10px 0;line-height:1.5}
+  .chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:600;cursor:pointer;margin-top:6px}
+  .chk input{width:22px;height:22px;accent-color:var(--accent);flex:none}
+  .sform{display:flex;flex-direction:column;gap:8px}
+  .sform .field{min-height:46px}
+  .sform .btn{min-height:48px;font-size:15px;margin-top:2px}
+  .formMsg{margin:0;min-height:18px;font-size:12.5px;color:var(--muted)}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.05em}
+  .acc .btn{min-height:46px;font-size:14.5px;justify-content:flex-start;padding-inline:16px}
+  .btn.danger{color:#E5484D;border-color:rgba(229,72,77,.45)}
+  .btn.danger:disabled{opacity:.4}
+  .sform .btn.danger{justify-content:center}
   .big{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
   .big svg{width:min(56vw,30dvh,240px);height:min(56vw,30dvh,240px)}
   .big b{font-size:20px} .big p{margin:0;color:var(--muted);font-size:13px}
@@ -125,6 +158,9 @@
 
   /* 키 낮은 폰 */
   @media (max-height:600px){
+    #auth header{padding-block:10px 4px} #auth h1{font-size:24px} #auth .sub{display:none}
+    #authForm{gap:4px;margin-top:6px} #authForm .field{min-height:42px;padding-block:7px} #authBtn{min-height:44px} .tabs button{min-height:36px}
+    .rec{font-size:20px;padding:10px 6px} .sheet .warnTxt{font-size:12px;margin:6px 0} .sform .field{min-height:42px} .sform{gap:6px}
     #start header{padding-block:10px 8px} #start h1{font-size:24px} #start .sub{display:none}
     #eggs{margin-top:8px;gap:6px} #startForm{margin-top:8px;gap:6px} #startForm .btn{min-height:44px}
     #home .top{height:48px;padding-top:2px} #petName{font-size:17px;line-height:22px}
@@ -138,6 +174,16 @@
     /* base.css 의 가로 그리드(.wrap) 대신 이 페이지는 section 안에서 나눈다 */
     .wrap{max-width:900px;display:flex}
     .how{columns:2;column-gap:20px} .how li{break-inside:avoid}
+    #auth{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:18px}
+    #auth header{grid-column:1;grid-row:1;border:0;padding:10px 0 0}
+    #authArt{grid-column:1;grid-row:2}
+    #auth .tabs{grid-column:2;grid-row:1;align-self:end}
+    #authForm{grid-column:2;grid-row:2 / span 2;align-self:start;gap:3px;margin-top:6px}
+    #authForm .field{min-height:38px;padding-block:5px} #authBtn{min-height:40px} .tabs button{min-height:34px}
+    #auth footer{grid-column:1;grid-row:3}
+    .rec{font-size:20px;padding:8px} .sheet .warnTxt{font-size:12px;margin:4px 0} .chk{min-height:36px;margin:0}
+    .sform{display:grid;grid-template-columns:1fr 1fr;gap:6px} .sform .formMsg,.sform .btn,.sform .chk{grid-column:1 / -1} .sform .field{min-height:40px}
+    .acc{display:grid;grid-template-columns:1fr 1fr;gap:8px} .acc .formMsg{grid-column:1 / -1}
     #start{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:18px}
     #start header{grid-column:1;grid-row:1;border:0;padding:10px 0 0}
     #start header .sub{display:block}
@@ -160,12 +206,36 @@
 <body>
 <div class="wrap">
 
+  <!-- 가입 · 로그인 — 레이즈만의 계정 (Studio 계정과 따로) -->
+  <section id="auth" hidden>
+    <header>
+      <p class="eyebrow">RAISE</p>
+      <h1><span class="title">레이즈</span></h1>
+      <p class="sub">알에서 깨어나 일곱 번째 모습까지. 아이는 계정에 저장돼요.</p>
+    </header>
+    <div id="authArt" aria-hidden="true"></div>
+    <div id="tabs" class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="login" aria-selected="true">로그인</button>
+      <button type="button" role="tab" data-tab="signup" aria-selected="false">가입</button>
+    </div>
+    <form id="authForm" autocomplete="on" novalidate>
+      <input id="idIn" class="field" name="username" autocomplete="username" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="16" placeholder="아이디">
+      <p class="hint" id="idMsg"></p>
+      <div class="pw"><input id="pwIn" class="field" name="password" type="password" autocomplete="current-password" maxlength="72" placeholder="비밀번호"><button type="button" class="eye" data-eye="pwIn">보기</button></div>
+      <div class="pw" id="pw2Row"><input id="pw2In" class="field" type="password" autocomplete="new-password" maxlength="72" placeholder="비밀번호 한 번 더"><button type="button" class="eye" data-eye="pw2In">보기</button></div>
+      <p class="hint" id="pwMsg"></p>
+      <button class="btn primary" type="submit" id="authBtn">로그인</button>
+      <p class="hint" id="authMsg" role="status"></p>
+    </form>
+    <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><span class="spacer"></span><button class="info" type="button" id="forgotBtn" data-open="forgot">비밀번호를 잊었어요</button></footer>
+  </section>
+
   <!-- 첫 화면 — 알 고르기 -->
   <section id="start" hidden>
     <header>
       <p class="eyebrow">RAISE</p>
       <h1><span class="title">레이즈</span></h1>
-      <p class="sub">알을 골라 받아요. 깨어나면 여섯 번 진화해 일곱 번째 모습까지 자라요.</p>
+      <p class="sub">알을 골라 받아요. 종류마다 20가지 중 하나가 깨어나 일곱 번째 모습까지 자라요.</p>
     </header>
     <div id="eggs" role="radiogroup" aria-label="알 종류"></div>
     <form id="startForm" autocomplete="off">
@@ -173,7 +243,7 @@
       <input id="nameIn" class="field" maxlength="10" placeholder="예: 콩이">
       <button class="btn primary" type="submit" id="takeBtn" disabled>알을 골라 주세요</button>
     </form>
-    <footer><button class="info" type="button" data-open="how">ⓘ 이 페이지 안내</button><span class="spacer"></span><button class="info" type="button" data-open="book">📖 도감</button></footer>
+    <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><span class="spacer"></span><button class="info" type="button" data-open="account">👤 계정</button></footer>
   </section>
 
   <!-- 키우는 화면 -->
@@ -190,10 +260,10 @@
     <div id="grow"></div>
     <div id="stats"></div>
     <div id="acts"></div>
-    <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><button class="info" type="button" data-open="book">📖 도감</button><span class="spacer"></span><button class="info" type="button" data-open="opt">⚙ 설정</button></footer>
+    <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><button class="info" type="button" data-open="book">📖 도감</button><span class="spacer"></span><button class="info" type="button" data-open="account">👤 계정</button><button class="info" type="button" data-open="opt">⚙ 설정</button></footer>
   </section>
 
-  <p class="ver">레이즈 · 판 1</p>
+  <p class="ver">레이즈 · 판 3</p>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -206,6 +276,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=1"></script>
+<script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>

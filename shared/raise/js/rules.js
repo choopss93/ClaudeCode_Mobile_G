@@ -25,13 +25,15 @@ export const FORMS = {
   dog:     ['강아지 알', '꼬물멍', '아장멍', '뭉치멍', '산책멍', '든든멍', '바람견', '수호견'],
   cat:     ['고양이 알', '꼬물냥', '아장냥', '방울냥', '리본냥', '두꼬리냥', '달빛냥', '세꼬리 달냥'],
   animal:  ['동물 알', '아기 사슴', '점박이', '뿔새싹', '두갈래뿔', '숲사슴', '꽃뿔사슴', '숲의 왕'],
-  bug:     ['곤충 알', '꼬물이', '마디꼬물', '더듬이', '고치', '날개싹', '나비', '무지개 여왕나비'],
+  bug:     ['곤충 알', '꼬물이', '마디꼬물', '더듬이', '고치', '날개싹', '어른벌레', '곤충의 왕'],
   monster: ['괴물 알', '말랑이', '뿔말랑', '세눈이', '가시몬', '날개몬', '불꽃몬', '마왕몬'],
 };
 
 /** 다음 모습까지 '잘 돌본 시간' (밀리초). 알은 그냥 시간이다. 모두 약 46시간. */
 export const NEED = [3, 20, 60, 180, 360, 720, 1440].map(m => m * 60000);
 export const FINAL = 7;
+export { SPECIES_N, speciesOf } from './species.js?v=3';
+import { SPECIES_N } from './species.js?v=3';
 
 /** 한 시간에 줄어드는 양 (깨어 있을 때). 잘 때는 기운이 차오르고 배고픔은 반만 준다. */
 const DECAY = { full: 12, joy: 9, clean: 6, energy: 8 };
@@ -52,7 +54,8 @@ export function newPet(type, name, now, rnd = Math.random){
   const t = type === 'random' ? TYPES[Math.floor(rnd() * TYPES.length)].key : type;
   return {
     v: 1, type: t, name: String(name || '').trim().slice(0, 10) || typeOf(t).label,
-    hue: Math.floor(rnd() * 360),     // 같은 종류라도 아이마다 빛깔이 조금씩 다르다
+    hue: Math.floor(rnd() * 360),
+    sp: Math.floor(rnd() * SPECIES_N),  // 20가지 중 하나 — 알 속에 숨어 있다가 깨어날 때 드러난다 (사용자 요청)
     born: now, last: now, stage: 0, grow: 0,
     full: 80, joy: 80, clean: 100, energy: 90,
     asleep: false, sick: false,
@@ -172,7 +175,7 @@ export function cleanPet(o){
   const n = x => Number.isFinite(+x) ? +x : 0;
   const p = newPet(o.type, o.name, n(o.born));
   Object.assign(p, {
-    hue: n(o.hue) % 360, last: n(o.last), stage: Math.max(0, Math.min(FINAL, Math.floor(n(o.stage)))),
+    hue: n(o.hue) % 360, sp: Number.isFinite(+o.sp) ? Math.abs(Math.floor(+o.sp)) % SPECIES_N : Math.floor(n(o.hue)) % SPECIES_N, last: n(o.last), stage: Math.max(0, Math.min(FINAL, Math.floor(n(o.stage)))),
     grow: Math.max(0, n(o.grow)), asleep: !!o.asleep, sick: !!o.sick,
     evolvedAt: n(o.evolvedAt), seen: Math.max(0, Math.min(FINAL, Math.floor(n(o.seen)))),
   });

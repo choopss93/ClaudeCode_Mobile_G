@@ -12,3 +12,4 @@ functions
 _routes.json
 /presence.js
 /gen.js
+/raise.js

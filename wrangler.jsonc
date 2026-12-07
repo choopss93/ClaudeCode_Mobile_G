@@ -15,7 +15,14 @@
   ],
   // 접속자 (presence.js) — 세상에 하나뿐인 객체가 기억에만 들고 있다. 무료 판은 SQLite 형만 된다
   "durable_objects": {
-    "bindings": [ { "name": "PRESENCE", "class_name": "Presence" } ]
+    "bindings": [
+      { "name": "PRESENCE", "class_name": "Presence" },
+      // 레이즈 계정 금고 (raise.js) — 잠근 SQLite 한 곳
+      { "name": "RAISE", "class_name": "RaiseVault" }
+    ]
   },
-  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["Presence"] } ]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Presence"] },
+    { "tag": "v2", "new_sqlite_classes": ["RaiseVault"] }
+  ]
 }
