@@ -41,13 +41,23 @@
   /* ─── 첫 화면: 알 고르기 ─── */
   #start header{padding-block:18px 12px}
   #start h1{font-size:30px}
-  #eggs{flex:1;min-height:0;margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:8px}
-  .egg{font:inherit;color:inherit;cursor:pointer;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-    background:var(--surface);border:2px solid var(--line);border-radius:14px;padding:6px 4px;container-type:size}
-  .egg svg{width:min(100cqw,calc(100cqh - 24px));height:min(100cqw,calc(100cqh - 24px));flex:none}
-  .egg b{font-size:13px;font-weight:600;line-height:18px;white-space:nowrap}
-  .egg[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
-  .egg:active{transform:scale(.97)}
+  /* 알은 한 번에 하나 — 왼쪽 · 오른쪽으로 밀어 고른다 */
+  #eggs{flex:1;min-height:0;margin-top:12px;display:flex;flex-direction:column;gap:8px}
+  .car{flex:1;min-height:0;position:relative;overflow:hidden;border-radius:18px;background:var(--surface);border:2px solid var(--line);touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+  .car:active{cursor:grabbing}
+  .track{display:flex;height:100%;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+  .track.drag{transition:none}
+  .slide{flex:0 0 100%;height:100%;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:10px 48px;container-type:size}
+  .slide svg{width:min(100cqw,calc(100cqh - 52px));height:min(100cqw,calc(100cqh - 52px));flex:none;pointer-events:none}
+  .slide b{font-size:20px;font-weight:700;line-height:26px;white-space:nowrap}
+  .slide small{font-size:12.5px;color:var(--muted);line-height:18px;white-space:nowrap}
+  .arr{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;background:none;color:var(--muted);font:inherit;font-size:30px;line-height:1;cursor:pointer;z-index:1}
+  .arr:disabled{opacity:.25;cursor:default}
+  .arr.l{left:0} .arr.r{right:0}
+  .pips{flex:none;display:flex;justify-content:center;align-items:center;gap:4px;height:20px}
+  .pips button{width:20px;height:20px;border:0;padding:0;background:none;cursor:pointer;display:grid;place-items:center}
+  .pips button::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--faint);transition:width .2s}
+  .pips button[aria-current="true"]::after{width:18px;border-radius:4px;background:var(--accent)}
   #startForm{flex:none;display:flex;flex-direction:column;gap:8px;margin-top:12px}
   #startForm label{font-size:12px;color:var(--muted);font-weight:600}
   #startForm .btn{min-height:48px;font-size:16px}
@@ -162,7 +172,7 @@
     #authForm{gap:4px;margin-top:6px} #authForm .field{min-height:42px;padding-block:7px} #authBtn{min-height:44px} .tabs button{min-height:36px}
     .rec{font-size:20px;padding:10px 6px} .sheet .warnTxt{font-size:12px;margin:6px 0} .sform .field{min-height:42px} .sform{gap:6px}
     #start header{padding-block:10px 8px} #start h1{font-size:24px} #start .sub{display:none}
-    #eggs{margin-top:8px;gap:6px} #startForm{margin-top:8px;gap:6px} #startForm .btn{min-height:44px}
+    #eggs{margin-top:8px;gap:4px} .slide b{font-size:17px;line-height:22px} .slide small{display:none} .slide svg{width:min(100cqw,calc(100cqh - 30px));height:min(100cqw,calc(100cqh - 30px))} #startForm{margin-top:8px;gap:6px} #startForm .btn{min-height:44px}
     #home .top{height:48px;padding-top:2px} #petName{font-size:17px;line-height:22px}
     #grow{height:34px;margin-top:6px} #acts{margin-top:8px} #acts button{height:50px} #acts button span{font-size:19px;line-height:22px}
     .st{height:19px}
@@ -238,13 +248,13 @@
       <h1><span class="title">레이즈</span></h1>
       <p class="sub">알을 골라 받아요. 종류마다 20가지 중 하나가 깨어나 일곱 번째 모습까지 자라요.</p>
     </header>
-    <div id="eggs" role="radiogroup" aria-label="알 종류"></div>
+    <div id="eggs" role="group" aria-roledescription="넘기기" aria-label="알 종류"></div>
     <form id="startForm" autocomplete="off">
       <label for="nameIn">이름 (비워 두면 종류 이름)</label>
       <input id="nameIn" class="field" maxlength="10" placeholder="예: 콩이">
       <button class="btn primary" type="submit" id="takeBtn" disabled>알을 골라 주세요</button>
     </form>
-    <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><span class="spacer"></span><button class="info" type="button" data-open="account">👤 계정</button></footer>
+    <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><span class="spacer"></span><button class="info" type="button" data-open="book">📖 도감</button><button class="info" type="button" data-open="account">👤 계정</button></footer>
   </section>
 
   <!-- 키우는 화면 -->
@@ -264,7 +274,7 @@
     <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><button class="info" type="button" data-open="book">📖 도감</button><span class="spacer"></span><button class="info" type="button" data-open="account">👤 계정</button><button class="info" type="button" data-open="opt">⚙ 설정</button></footer>
   </section>
 
-  <p class="ver">레이즈 · 판 4</p>
+  <p class="ver">레이즈 · 판 5</p>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -277,6 +287,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=4"></script>
+<script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>

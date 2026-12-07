@@ -208,21 +208,78 @@ function drawRandomEgg(){
     <path d="M100 60 C140 60 150 130 146 145 C140 170 120 178 100 178 C80 178 60 170 54 145 C50 130 60 60 100 60Z" fill="url(#re)" stroke="#C9A88E" stroke-width="2.5"/>
     <text x="100" y="140" text-anchor="middle" font-size="46" font-weight="700" fill="#8A6A55" font-family="sans-serif">?</text>`;
 }
+const EGGS = [...TYPES, { key: 'random', label: '랜덤' }];
+const EGG_NOTE = { plant: '싹에서 꽃나무까지', dog: '꼬리 흔드는 친구', cat: '살금살금 냥이', animal: '숲속의 작은 짐승',
+  bug: '꼬물이에서 날개까지', monster: '알쏭달쏭 괴물', random: '여섯 종류 중 하나' };
+let eggAt = 0;
+function eggKey(){ return EGGS[eggAt].key; }
 function paintStart(){
-  const list = [...TYPES, { key: 'random', label: '랜덤' }];
-  $('#eggs').innerHTML = list.map(t =>
-    `<button class="egg" type="button" role="radio" data-type="${t.key}" aria-pressed="${pick === t.key}" aria-checked="${pick === t.key}">
-      ${svg(t.key === 'random' ? drawRandomEgg() : drawEgg(t.key))}<b>${t.label}</b></button>`).join('')
-    + `<button class="egg" type="button" data-open="book" aria-label="도감">${svg(`<text x="100" y="125" text-anchor="middle" font-size="64">📖</text>`)}<b>도감</b></button>`;
-  const b = $('#takeBtn');
-  b.disabled = !pick;
-  b.textContent = pick ? `${pick === 'random' ? '랜덤' : typeOf(pick).label} 알 받기` : '알을 골라 주세요';
+  pick = eggKey();
+  $('#eggs').innerHTML = `<div class="car" id="car">
+      <button class="arr l" type="button" data-go="-1" aria-label="이전 알" ${eggAt ? '' : 'disabled'}>‹</button>
+      <div class="track" id="track" style="transform:translateX(${-eggAt * 100}%)">${EGGS.map((t, i) =>
+        `<div class="slide" aria-hidden="${i !== eggAt}">${svg(t.key === 'random' ? drawRandomEgg() : drawEgg(t.key))}<b>${t.label} 알</b><small>${EGG_NOTE[t.key]} · 20가지 중 하나</small></div>`).join('')}</div>
+      <button class="arr r" type="button" data-go="1" aria-label="다음 알" ${eggAt < EGGS.length - 1 ? '' : 'disabled'}>›</button>
+    </div>
+    <div class="pips">${EGGS.map((t, i) => `<button type="button" data-at="${i}" aria-label="${t.label} 알" aria-current="${i === eggAt}"></button>`).join('')}</div>`;
+  markEgg();
+}
+/* 고친 것만 바꾼다 — 통째로 다시 그리면 미끄러지는 움직임이 안 보인다 */
+function markEgg(){
+  pick = eggKey();
+  $('#track').style.transform = `translateX(${-eggAt * 100}%)`;
+  document.querySelectorAll('#track .slide').forEach((d, i) => d.setAttribute('aria-hidden', i !== eggAt));
+  document.querySelectorAll('.pips button').forEach((d, i) => d.setAttribute('aria-current', i === eggAt));
+  $('#car .arr.l').disabled = eggAt === 0;
+  $('#car .arr.r').disabled = eggAt === EGGS.length - 1;
+  $('#takeBtn').disabled = false;
+  $('#takeBtn').textContent = `${EGGS[eggAt].label} 알 받기`;
+}
+function goEgg(i){
+  eggAt = Math.max(0, Math.min(EGGS.length - 1, i));
+  markEgg();
 }
 $('#eggs').addEventListener('click', e => {
-  const b = e.target.closest('.egg[data-type]');
-  if (!b) return;
-  pick = b.dataset.type;
-  paintStart();
+  const g = e.target.closest('[data-go]'), at = e.target.closest('[data-at]');
+  if (g) goEgg(eggAt + Number(g.dataset.go));
+  else if (at) goEgg(Number(at.dataset.at));
+});
+/* 손가락으로 밀기 — 따라 움직이다가 폭의 1/5 넘게 또는 빠르게 밀면 넘어간다 */
+let sw = null;
+$('#eggs').addEventListener('pointerdown', e => {
+  const car = e.target.closest('.car');
+  if (!car || e.target.closest('.arr') || (e.pointerType === 'mouse' && e.button)) return;
+  sw = { x: e.clientX, y: e.clientY, t: performance.now(), w: car.clientWidth, id: e.pointerId, on: false };
+});
+$('#eggs').addEventListener('pointermove', e => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.on) {
+    if (Math.abs(dx) < 8) return;
+    if (Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+    sw.on = true;
+    $('#car').setPointerCapture?.(e.pointerId);
+    $('#track').classList.add('drag');
+  }
+  const edge = (eggAt === 0 && dx > 0) || (eggAt === EGGS.length - 1 && dx < 0);
+  const off = edge ? dx / 3 : dx;
+  $('#track').style.transform = `translateX(calc(${-eggAt * 100}% + ${off}px))`;
+});
+function endSwipe(e){
+  if (!sw || e.pointerId !== sw.id) return;
+  const s = sw; sw = null;
+  if (!s.on) return;
+  const tr = $('#track'); tr.classList.remove('drag');
+  const dx = e.clientX - s.x, fast = Math.abs(dx) / Math.max(1, performance.now() - s.t) > 0.45;
+  if (Math.abs(dx) > s.w / 5 || (fast && Math.abs(dx) > 24)) goEgg(eggAt + (dx < 0 ? 1 : -1));
+  else goEgg(eggAt);
+}
+$('#eggs').addEventListener('pointerup', endSwipe);
+$('#eggs').addEventListener('pointercancel', endSwipe);
+document.addEventListener('keydown', e => {
+  if ($('#start').hidden || !sheet.hidden || e.target.closest('input')) return;
+  if (e.key === 'ArrowLeft') goEgg(eggAt - 1);
+  if (e.key === 'ArrowRight') goEgg(eggAt + 1);
 });
 $('#startForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -373,7 +430,7 @@ sheet.addEventListener('click', async e => {
   else if (d === 'next'){ bookPage++; drawSheet(); }
   else if (d === 'newEgg'){
     if (pet && pet.stage >= FINAL) addBook(pet);
-    pet = null; save(); push(); pick = null; sheetFor = null; sheet.hidden = true; show();
+    pet = null; save(); push(); sheetFor = null; sheet.hidden = true; show();
   }
   else if (d === 'release'){ openSheet('release'); }
   else if (d === 'copyRec'){
