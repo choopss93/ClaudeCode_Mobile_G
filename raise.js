@@ -27,12 +27,23 @@
  *     복구 코드 아이디 기준 10분 5번. 없는 아이디도 같은 말 · 같은 시간으로 답한다 (있는지 떠보지 못하게).
  *  7. 비밀번호 확인은 늘 끝까지 견준다 (걸린 시간으로 짐작 못 하게). 요청 크기는 48KB 까지.
  * `RAISE_SECRET`(없으면 SESSION_SECRET)을 바꾸면 모든 계정을 읽을 수 없게 된다 — 바꾸지 말 것.
+ *
+ * 마스터 (사용자 요청: "마스터 계정은 저에게만") — 아이디 `MASTER` 하나뿐. 아무나 그 아이디로 가입하지 못하게
+ * 막아 두고, **사용자에게만 건넨 마스터 코드**를 함께 내야 만들어진다. 저장소에는 그 코드의 SHA-256 만 있다
+ * (약 98비트라 해시로 되짚을 수 없다). 한 번 만들어지면 아이디가 차서 코드는 더 쓸 데가 없다.
+ * 마스터는 지울 수 없고, '관리' (`POST /api/raise/stats`) 를 볼 수 있다.
  */
 import { DurableObject } from 'cloudflare:workers';
 
 const ID_RE = /^[A-Z0-9_]{3,16}$/;
 const ID_WHY = '아이디는 영문 대문자 · 숫자 · _ 로 3~16자예요';
 const normId = v => String(v || '').trim().toUpperCase();
+const MASTER = 'MASTER';
+const MASTER_HASH = '8f60a27228ecbaf3b72564c09cf45ce4498b6eafc490d0327baabc9a2d129f94';   // SHA-256('raise-master:' + 코드)
+async function masterOk(code){
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('raise-master:' + cleanRec(code))));
+  return same(enc.encode([...h].map(x => x.toString(16).padStart(2, '0')).join('')), enc.encode(MASTER_HASH));
+}
 const ITER = 10000;            // 계정마다 횟수를 적어 둔다 (u.iter) — 나중에 올려도 옛 계정이 들어온다
 const TOKEN_DAYS = 30;
 const MAX_BODY = 48 * 1024;
@@ -186,7 +197,7 @@ export class RaiseVault extends DurableObject {
   }
   clear(key){ this.tries.delete(key); }
 
-  out(u){ return { id: u.id, pet: u.pet || null, book: u.book || [], rev: u.rev || 0 }; }
+  out(u){ return { id: u.id, master: u.id === MASTER, pet: u.pet || null, book: u.book || [], rev: u.rev || 0 }; }
 
   async fetch(request){
     const path = new URL(request.url).pathname.replace('/api/raise/', '');
@@ -199,7 +210,8 @@ export class RaiseVault extends DurableObject {
       if (this.over('c:' + ip, 150)) return fail('잠시 뒤에 다시 해 주세요', 429);
       const id = normId(b.id);
       if (!ID_RE.test(id)) return json({ ok: false, id, why: ID_WHY });
-      return json((await this.load(id)) ? { ok: false, id, why: '이미 있는 아이디예요' } : { ok: true, id });
+      if (await this.load(id)) return json({ ok: false, id, why: '이미 있는 아이디예요' });
+      return json(id === MASTER ? { ok: true, id, master: true } : { ok: true, id });
     }
 
     if (path === 'signup'){
@@ -209,6 +221,10 @@ export class RaiseVault extends DurableObject {
       if (pw.length < 8 || pw.length > 72) return fail('비밀번호는 8~72자로 해 주세요');
       if (pw.toUpperCase() === id) return fail('아이디와 다른 비밀번호를 써 주세요');
       if (await this.load(id)) return fail('이미 있는 아이디예요', 409);
+      if (id === MASTER){
+        if (this.over('m:' + ip, 5) || this.over('m:all', 30)) return fail('잠시 뒤에 다시 해 주세요', 429);
+        if (!(await masterOk(b.master))) return fail('마스터 코드가 맞지 않아요', 403);
+      }
       const u = { id, key: b64u(rand(32)), at: Date.now(), pet: null, book: [], rev: 0 };
       await this.setPassword(u, pw);
       const recovery = await this.setRecovery(u);
@@ -275,7 +291,13 @@ export class RaiseVault extends DurableObject {
       return json({ ok: true });
     }
 
+    if (path === 'stats'){
+      if (u.id !== MASTER) return fail('볼 수 없어요', 403);
+      return json({ accounts: this.sql.exec('SELECT COUNT(*) AS c FROM acct').one().c });
+    }
+
     if (path === 'delete'){
+      if (u.id === MASTER) return fail('마스터 계정은 지울 수 없어요', 403);
       if (this.over('f:' + u.id, 8, false) || !(await this.pwOk(u, b.pw))){ this.over('f:' + u.id, 8); return fail('비밀번호가 맞지 않아요', 401); }
       this.sql.exec('DELETE FROM acct WHERE k = ?', got.k);
       return json({ ok: true });

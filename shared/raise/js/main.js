@@ -128,9 +128,11 @@ function paintAuth(){
 function paintIdMsg(){
   const m = $('#idMsg'), id = $('#idIn').value;
   m.className = 'hint';
+  $('#mRow').hidden = true;
   if (tab !== 'signup' || !id){ m.textContent = tab === 'signup' ? '영문 대문자 · 숫자 · _ 로 3~16자' : ''; return; }
   if (idFree === null){ m.textContent = '확인하는 중…'; return; }
-  m.textContent = idFree.ok ? '✓ 쓸 수 있는 아이디예요' : '✕ ' + idFree.why;
+  m.textContent = idFree.ok ? (idFree.master ? '👑 마스터 아이디 — 마스터 코드가 있어야 해요' : '✓ 쓸 수 있는 아이디예요') : '✕ ' + idFree.why;
+  $('#mRow').hidden = !(idFree.ok && idFree.master);
   m.classList.add(idFree.ok ? 'good' : 'bad');
 }
 function paintPwMsg(){
@@ -190,10 +192,10 @@ $('#authForm').addEventListener('submit', async e => {
   }
   const btn = $('#authBtn');
   btn.disabled = true; authMsg(tab === 'signup' ? '계정을 만드는 중…' : '들어가는 중…');
-  const r = await api(tab, { id, pw });
+  const r = await api(tab, tab === 'signup' && id === 'MASTER' ? { id, pw, master: $('#mIn').value } : { id, pw });
   btn.disabled = false;
   if (r.status !== 200) return authMsg(r.data.error || '잠시 뒤에 다시 해 주세요', true);
-  $('#pwIn').value = ''; $('#pw2In').value = ''; authMsg('');
+  $('#pwIn').value = ''; $('#pw2In').value = ''; $('#mIn').value = ''; authMsg('');
   enter(r.data);
   if (tab === 'signup') showRecovery(r.data.recovery, `${r.data.id} 계정을 만들었어요. 이 코드를 꼭 적어 두세요.`, () => show());
   else show();
@@ -383,6 +385,10 @@ sheet.addEventListener('click', async e => {
     const n = recNext; recNext = null; if (n) n();
   }
   else if (d === 'recNew') openSheet('recNew');
+  else if (d === 'stats'){
+    const r = await api('stats');
+    b.textContent = r.status === 200 ? `👑 가입한 계정 ${r.data.accounts}개` : (r.data.error || '불러오지 못했어요');
+  }
   else if (d === 'del') openSheet('del');
   else if (d === 'logout' || d === 'logoutAll'){
     b.disabled = true;
@@ -520,12 +526,13 @@ function drawSheet(){
     F.innerHTML = '';
   } else if (sheetFor === 'account'){
     T.textContent = '👤 계정';
-    Sub.textContent = auth ? `아이디 ${auth.id} · 키우는 아이와 도감은 계정에 저장돼요` : '';
-    B.innerHTML = `<div class="stack acc">
+    const isM = auth && auth.id === 'MASTER';
+    Sub.textContent = auth ? `${isM ? '👑 마스터 · ' : ''}아이디 ${auth.id} · 아이와 도감은 계정에 저장돼요` : '';
+    B.innerHTML = `<div class="stack acc">${isM ? `<button class="btn" data-do="stats" type="button">👑 관리 · 가입한 계정 수</button>` : ''}
       <button class="btn" data-do="recNew" type="button">🔑 복구 코드 새로 받기</button>
       <button class="btn" data-do="logoutAll" type="button">📱 모든 기기에서 로그아웃</button>
       <button class="btn" data-do="logout" type="button">🚪 로그아웃</button>
-      <button class="btn danger" data-do="del" type="button">🗑 계정 삭제</button>
+      ${isM ? '' : `<button class="btn danger" data-do="del" type="button">🗑 계정 삭제</button>`}
       <p class="formMsg"></p></div>`;
     F.innerHTML = `<button class="btn" data-do="close" type="button">닫기</button>`;
   } else if (sheetFor === 'recNew'){

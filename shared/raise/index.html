@@ -223,6 +223,7 @@
       <p class="hint" id="idMsg"></p>
       <div class="pw"><input id="pwIn" class="field" name="password" type="password" autocomplete="current-password" maxlength="72" placeholder="비밀번호"><button type="button" class="eye" data-eye="pwIn">보기</button></div>
       <div class="pw" id="pw2Row"><input id="pw2In" class="field" type="password" autocomplete="new-password" maxlength="72" placeholder="비밀번호 한 번 더"><button type="button" class="eye" data-eye="pw2In">보기</button></div>
+      <div class="pw" id="mRow" hidden><input id="mIn" class="field mono" type="password" autocomplete="off" maxlength="30" placeholder="마스터 코드"><button type="button" class="eye" data-eye="mIn">보기</button></div>
       <p class="hint" id="pwMsg"></p>
       <button class="btn primary" type="submit" id="authBtn">로그인</button>
       <p class="hint" id="authMsg" role="status"></p>
@@ -263,7 +264,7 @@
     <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><button class="info" type="button" data-open="book">📖 도감</button><span class="spacer"></span><button class="info" type="button" data-open="account">👤 계정</button><button class="info" type="button" data-open="opt">⚙ 설정</button></footer>
   </section>
 
-  <p class="ver">레이즈 · 판 3</p>
+  <p class="ver">레이즈 · 판 4</p>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -276,6 +277,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=3"></script>
+<script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>
