@@ -5,6 +5,7 @@
  * mood: happy · ok · sad · sleep · sick
  */
 import { speciesOf } from './species.js?v=3';
+import { drawWear, drawBack, drawFx } from './items.js?v=1';
 
 const G = 176;                       // 땅 높이
 const hsl = (h, s, l, a) => a == null ? `hsl(${h|0} ${s}% ${l}%)` : `hsl(${h|0} ${s}% ${l}% / ${a})`;
@@ -25,7 +26,9 @@ function mouth(x, y, w, mood){
   if (mood === 'happy') return `<path d="M${x-w} ${y-w*0.2} q${w} ${w*1.6} ${w*2} 0 z" fill="#C0485A"/>`;
   return `<path d="M${x-w*0.8} ${y} q${w*0.8} ${w*0.8} ${w*1.6} 0" stroke="${ink}" stroke-width="${w*0.35}" fill="none" stroke-linecap="round"/>`;
 }
+let anchor = null;                   // 마지막으로 그린 얼굴 자리 — 옷을 입힐 자리 (items.js)
 function face(x, y, s, mood, eyes = 2, mdy = 10, iris = null){
+  anchor = { x, y, s, eyes };
   const r = 5 * s, gap = 13 * s;
   let o = '';
   if (eyes === 1) o += eye(x, y, r * 1.4, mood, iris);
@@ -381,14 +384,17 @@ function monster(s, M, mood){
 const BODY = { plant, dog, cat, animal, bug, monster };
 
 /** 지금 모습을 SVG 안쪽 글로. */
-export function draw(p, mood = 'ok'){
+export function draw(p, mood = 'ok', look = null){
   if (!p) return '';
   if (p.stage === 0) return drawEgg(p.type, Math.min(1, p.grow / (3 * 60000)), mood);
-  return drawForm(p.type, p.stage, p.sp, mood);
+  return drawForm(p.type, p.stage, p.sp, mood, look);
 }
-export function drawForm(type, stage, sp = 0, mood = 'ok'){
+/** look = 입은 것 {head, eyes, neck, fx} (items.js) — 알에는 입히지 않는다 */
+export function drawForm(type, stage, sp = 0, mood = 'ok', look = null){
   const k = (0.6 + 0.4 * (stage - 1) / 6).toFixed(3);
+  anchor = null;
   const body = (BODY[type] || plant)(stage, speciesOf(type, sp), mood);
-  return `<g transform="translate(100 ${G}) scale(${k}) translate(-100 -${G})">${body}</g>`;
+  const wear = look && anchor ? drawWear(look, { ...anchor, type }) : '';
+  return (look ? drawBack(look) : '') + `<g transform="translate(100 ${G}) scale(${k}) translate(-100 -${G})">${body}${wear}</g>` + (look ? drawFx(look) : '');
 }
 export const svg = (inner, cls = '') => `<svg class="${cls}" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;

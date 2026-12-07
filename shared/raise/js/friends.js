@@ -9,7 +9,7 @@
  * 초대 — 공유 시트(`navigator.share`)로 `…/shared/raise/#friend=아이디` 링크를 보낸다. 아이폰에서는 에어드롭(폰 맞대기 포함) ·
  * 메시지 · 카카오톡 어느 것으로든. 받은 사람이 열면 로그인한 뒤 '친구 신청할까요?' 가 뜬다.
  */
-import { drawForm, drawEgg, svg } from './art.js?v=3';
+import { drawForm, drawEgg, svg } from './art.js?v=4';
 import { speciesOf, FORMS } from './rules.js?v=3';
 import { MOVES, KIND, STAT_KEYS, STAT_LABEL, whyNot } from './battle.js?v=1';
 import { serverNow } from '../../js/clock.js';
@@ -26,7 +26,7 @@ export function initFriends(X){
   const land = () => innerWidth > innerHeight && innerHeight < 520;
 
   const me = () => X.auth() && X.auth().id;
-  const artOf = (c, mood = 'ok') => !c ? '' : c.stage === 0 ? drawEgg(c.type) : drawForm(c.type, c.stage, c.sp, mood);
+  const artOf = (c, mood = 'ok') => !c ? '' : c.stage === 0 ? drawEgg(c.type) : drawForm(c.type, c.stage, c.sp, mood, c.look);
   const petLine = c => !c ? '키우는 아이가 없어요' : c.stage === 0 ? `${esc(c.name)} · 알` :
     `${esc(c.name)} · ${speciesOf(c.type, c.sp).name} · ${c.stage}/7`;
   const readMap = () => { try { return JSON.parse(localStorage.getItem('raise.read:' + me())) || {}; } catch { return {}; } };
@@ -68,6 +68,7 @@ export function initFriends(X){
     if (r.status !== 200) return;
     soc = r.data;
     badge();
+    if (X.socChanged) X.socChanged(soc);
     X.duoChanged();
     if (soc.fight){ openFight(); return; }
     const s = X.sheetFor();
@@ -83,7 +84,7 @@ export function initFriends(X){
   /** 탭 바의 친구 단추에 받은 것 수 */
   function badge(){
     const n = !soc ? 0 : soc.i.length + soc.ti.length + (soc.fq ? 1 : 0) + soc.f.filter(unread).length;
-    document.querySelectorAll('.frBadge').forEach(e => { e.textContent = n > 9 ? '9+' : n; e.hidden = !n; });
+    document.querySelectorAll('.frBadge:not(.wkBadge)').forEach(e => { e.textContent = n > 9 ? '9+' : n; e.hidden = !n; });
   }
 
   /** 창을 다시 그리되 적던 칸은 그대로 */
@@ -415,8 +416,8 @@ export function initFriends(X){
       const bar = $(`#b${k}Hp`), pct = hpBar(s);
       bar.style.width = pct + '%'; bar.className = pct < 25 ? 'low' : pct < 50 ? 'mid' : '';
       $(`#b${k}HpT`).textContent = `${s.hp} / ${s.st.hp}`;
-      const art = $(`#b${k}Art`), mood = moodOf(s), ak = `${s.type}|${s.stage}|${s.sp}|${mood}`;
-      if (art.dataset.k !== ak){ art.dataset.k = ak; art.innerHTML = svg(drawForm(s.type, s.stage, s.sp, mood)); }
+      const art = $(`#b${k}Art`), mood = moodOf(s), ak = `${s.type}|${s.stage}|${s.sp}|${mood}|${JSON.stringify(s.look || {})}`;
+      if (art.dataset.k !== ak){ art.dataset.k = ak; art.innerHTML = svg(drawForm(s.type, s.stage, s.sp, mood, s.look)); }
       if (lastHp[k] != null && s.hp < lastHp[k]){ art.classList.remove('hit'); void art.offsetWidth; art.classList.add('hit'); }
       lastHp[k] = s.hp;
     }
@@ -431,11 +432,12 @@ export function initFriends(X){
     const O = $('#bOver');
     if (f.over){
       const won = f.win === f.me.id;
-      const got = (f.got || []).map(g => `${STAT_LABEL[g.slice(1)]} ${g[0] === '+' ? '+1' : '−1'}`).join(' · ');
+      const got = (f.got || []).filter(g => g !== 'coin').map(g => `${STAT_LABEL[g.slice(1)]} ${g[0] === '+' ? '+1' : '−1'}`).join(' · ');
+      const coin = (f.got || []).includes('coin');
       O.hidden = false;
       O.innerHTML = `<div class="bres ${won ? 'win' : 'lose'}"><b>${won ? '🏆 이겼어요!' : '😵 졌어요…'}</b>
         ${f.why ? `<p>${esc(f.why)}</p>` : ''}
-        <p>${won ? `능력치 점수를 얻었어요${got ? ` — ${got}` : ' (점수가 가득 찼어요)'}` : `${got ? `능력치가 깎였어요 — ${got} · ` : ''}30분 동안 쉬어야 해요`}</p>
+        <p>${won ? `능력치 점수를 얻었어요${got ? ` — ${got}` : ' (점수가 가득 찼어요)'}` : `${got ? `능력치가 깎였어요 — ${got} · ` : ''}30분 동안 쉬어야 해요`}</p>${coin ? '<p>🪙 메타코인 +10</p>' : ''}
         <button class="btn primary" type="button" id="bDone">확인</button></div>`;
     } else O.hidden = true;
     paintClock();
@@ -486,6 +488,13 @@ export function initFriends(X){
     view,
     duo(){ return soc && soc.tg ? soc.tg : null; },
     bt(){ return soc ? soc.bt : null; },
+    soc(){ return soc; },
+    /** 산책 · 스토어의 답에 실려 온 지갑 · 가방 · 입은 것을 받아 둔다 */
+    merge(d){
+      if (!soc || !d) return;
+      for (const k of ['coin', 'inv', 'look', 'gf', 'dex', 'walk', 'enc']) if (k in d) soc[k] = d[k];
+      if (X.socChanged) X.socChanged(soc);
+    },
     fighting(){ return fightOpen; },
   };
 }

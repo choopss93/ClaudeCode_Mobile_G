@@ -7,9 +7,10 @@
  * 시간은 서버 시계(serverNow) — 폰 시계를 돌려 빨리 키울 수 없게.
  */
 import { TYPES, FORMS, FINAL, NEED, STATS, SPECIES_N, speciesOf, typeOf, newPet, advance, act, etaOf, rateOf, avgOf, traitOf, cleanPet } from './rules.js?v=3';
-import { draw, drawForm, drawEgg, svg } from './art.js?v=3';
+import { draw, drawForm, drawEgg, svg } from './art.js?v=4';
 import { serverNow, syncClock } from '../../js/clock.js';
-import { initFriends } from './friends.js?v=1';
+import { initFriends } from './friends.js?v=2';
+import { initWalk } from './walk.js?v=1';
 
 const $ = s => document.querySelector(s);
 const AUTH = 'raise.auth', LEGACY = 'raise', LEGACY_BOOK = 'raise.book';
@@ -18,7 +19,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 let pet = null, pick = null, happyTill = 0, lastArt = '', bookPage = 0, sheetFor = null;
 let auth = readAuth(), rev = 0, dirty = false, pushing = false, bookList = [];
 let recShown = '', recNext = null;          // 한 번만 보여 주는 복구 코드와, 확인한 뒤 할 일
-let FR = null;                              // 친구 (friends.js)
+let FR = null, WK = null;                   // 친구 (friends.js) · 산책 · 스토어 (walk.js)
+let bookTab = 'raised';
 
 /* ─── 계정 · 저장 ─── */
 function readAuth(){
@@ -94,6 +96,7 @@ function forget(){
   try { localStorage.removeItem(AUTH); } catch {}
   auth = null; pet = null; bookList = []; rev = 0; dirty = false;
   if (FR) FR.stop();
+  if (WK && WK.walking()) WK.hide();
   tab = 'login';                       // 다시 보이는 첫 화면은 로그인 탭 ('비밀번호를 잊었어요' 가 보이게)
 }
 function expired(){ forget(); closeSheetNow(); show(); authMsg('다시 로그인해 주세요'); }
@@ -352,13 +355,14 @@ function paintHome(){
   const crack = p.stage === 0 ? Math.min(1, p.grow / NEED[0]) : 0;
   // 함께 있기 — 친구의 아이가 곁에 선다 (사용자 요청: 서로 받아들이면 화면에 함께 보인다)
   const duo = FR && FR.duo(), dp = duo && duo.pet;
-  const dk = duo ? `${duo.id}|${dp ? [dp.type, dp.stage, dp.sp, dp.asleep, dp.sick, dp.name].join(',') : '-'}` : '';
-  const key = `${p.type}|${p.stage}|${p.sp}|${mood}|${p.stage === 0 ? Math.floor(crack * 3) : ''}|${dk}`;
+  const dk = duo ? `${duo.id}|${dp ? [dp.type, dp.stage, dp.sp, dp.asleep, dp.sick, dp.name, JSON.stringify(dp.look || {})].join(',') : '-'}` : '';
+  const S = FR && FR.soc(), look = S && p.stage > 0 ? S.look : null;
+  const key = `${p.type}|${p.stage}|${p.sp}|${mood}|${p.stage === 0 ? Math.floor(crack * 3) : ''}|${dk}|${JSON.stringify(look || {})}`;
   if (key !== lastArt){
     lastArt = key;
     st.classList.toggle('duo', !!duo);
-    $('#petBox').innerHTML = svg(draw(p, mood), 'pet') + (duo ? `<button type="button" class="buddy" data-buddy="${esc(duo.id)}" aria-label="${esc(duo.id)}의 아이">${dp
-      ? svg(dp.stage === 0 ? drawEgg(dp.type) : drawForm(dp.type, dp.stage, dp.sp, dp.sick ? 'sick' : dp.asleep ? 'sleep' : 'happy')) : ''}<span><i class="${duo.on ? 'y' : ''}"></i>${esc(duo.id)}${dp ? ' · ' + esc(dp.name) : ' · 아이 없음'}</span></button>` : '');
+    $('#petBox').innerHTML = svg(draw(p, mood, look), 'pet') + (duo ? `<button type="button" class="buddy" data-buddy="${esc(duo.id)}" aria-label="${esc(duo.id)}의 아이">${dp
+      ? svg(dp.stage === 0 ? drawEgg(dp.type) : drawForm(dp.type, dp.stage, dp.sp, dp.sick ? 'sick' : dp.asleep ? 'sleep' : 'happy', dp.look)) : ''}<span><i class="${duo.on ? 'y' : ''}"></i>${esc(duo.id)}${dp ? ' · ' + esc(dp.name) : ' · 아이 없음'}</span></button>` : '');
   }
 
   // 자라는 줄
@@ -453,6 +457,8 @@ sheet.addEventListener('click', async e => {
   if (!b) return;
   const d = b.dataset.do;
   if (FR && await FR.click(d, b)) return;
+  if (WK && await WK.click(d, b)) return;
+  if (d === 'bkTab'){ bookTab = b.dataset.t; bookPage = 0; drawSheet(); return; }
   if (d === 'close') closeSheet();
   else if (d === 'prev'){ bookPage--; drawSheet(); }
   else if (d === 'next'){ bookPage++; drawSheet(); }
@@ -561,6 +567,7 @@ function drawSheet(refit = false){
   const T = $('#sheetTitle'), Sub = $('#sheetSub'), B = $('#sheetBody'), F = $('#sheetBtns');
   B.className = 'body';
   if (FR && FR.draw(sheetFor, T, Sub, B, F, refit)) return;
+  if (WK && WK.draw(sheetFor, T, Sub, B, F, refit)) return;
   if (sheetFor === 'how'){
     T.textContent = '레이즈 안내';
     Sub.textContent = '알에서 깨어나 일곱 번째 모습까지 키우는 게임이에요.';
@@ -574,16 +581,21 @@ function drawSheet(refit = false){
     B.innerHTML = `<div class="big">${svg(drawForm(p.type, p.stage, p.sp, 'happy'))}<b>${p.stage === 1 ? esc(spn) : esc(f[p.stage])}</b><p>${p.stage}/7번째 모습${p.stage < FINAL ? ` · 다음 모습까지 잘 돌본 시간 ${dur(NEED[p.stage])}` : ' · 끝까지 키워 줘서 고마워요'}</p></div>`;
     F.innerHTML = `<button class="btn primary" data-do="close" type="button">좋아요</button>`;
   } else if (sheetFor === 'book'){
-    const b = book(), PER = innerHeight < 600 && innerWidth < innerHeight ? 3 : 6;
+    const raised = book(), dex = (FR && FR.soc() && FR.soc().dex) || [], PER = innerHeight < 600 && innerWidth < innerHeight ? 3 : 6;
+    const b = bookTab === 'caught' ? dex : raised;
     const pages = Math.max(1, Math.ceil(b.length / PER));
     bookPage = Math.max(0, Math.min(pages - 1, bookPage));
-    const got = t => new Set(b.filter(x => x.type === t).map(x => x.sp)).size;
+    // 모은 생명체 — 키운 아이와 잡은 아이를 함께 센다
+    const got = t => new Set([...raised, ...dex].filter(x => x.type === t).map(x => x.sp)).size;
     T.textContent = '📖 도감';
-    Sub.textContent = b.length ? `최종 진화까지 키운 아이 ${b.length}마리 · 모은 생명체 ${TYPES.reduce((n, t) => n + got(t.key), 0)}/${TYPES.length * SPECIES_N}` : `종류마다 ${SPECIES_N}가지 생명체 — 최종 진화까지 키우면 여기에 남아요.`;
+    Sub.textContent = `키운 아이 ${raised.length} · 잡은 아이 ${dex.length} · 모은 생명체 ${TYPES.reduce((n, t) => n + got(t.key), 0)}/${TYPES.length * SPECIES_N}`;
     const items = b.slice(bookPage * PER, bookPage * PER + PER);
-    let cells = items.map(x => `<div class="bk">${svg(drawForm(x.type, FINAL, x.sp, 'happy'))}<b>${esc(x.name)}</b><small>${speciesOf(x.type, x.sp).name} · ${esc(x.trait)}</small><small>${dateOf(x.done)}</small></div>`);
-    while (cells.length < PER) cells.push(`<div class="bk none">${b.length ? '' : '아직 비어 있어요'}</div>`);
-    B.innerHTML = `<div class="kinds">${TYPES.map(t => `<span class="${got(t.key) ? 'on' : ''}">${t.icon} ${got(t.key)}/${SPECIES_N}</span>`).join('')}</div>
+    let cells = bookTab === 'caught'
+      ? items.map(x => `<div class="bk">${svg(drawForm(x.type, x.stage, x.sp, 'happy'))}<b>${speciesOf(x.type, x.sp).name}</b><small>${esc(FORMS[x.type][x.stage])} · ${x.stage}/7</small><small>${dateOf(x.at)} 산책</small></div>`)
+      : items.map(x => `<div class="bk">${svg(drawForm(x.type, FINAL, x.sp, 'happy'))}<b>${esc(x.name)}</b><small>${speciesOf(x.type, x.sp).name} · ${esc(x.trait)}</small><small>${dateOf(x.done)}</small></div>`);
+    while (cells.length < PER) cells.push(`<div class="bk none">${b.length ? '' : bookTab === 'caught' ? '산책하다 만난 아이를 잡으면 여기에 남아요' : '최종 진화까지 키우면 여기에 남아요'}</div>`);
+    B.innerHTML = `<div class="tabs bktabs" role="tablist"><button type="button" role="tab" data-do="bkTab" data-t="raised" aria-selected="${bookTab !== 'caught'}">🌱 키운 아이</button><button type="button" role="tab" data-do="bkTab" data-t="caught" aria-selected="${bookTab === 'caught'}">🐾 잡은 아이</button></div>
+      <div class="kinds">${TYPES.map(t => `<span class="${got(t.key) ? 'on' : ''}">${t.icon} ${got(t.key)}/${SPECIES_N}</span>`).join('')}</div>
       <div id="book">${cells.join('')}</div>
       ${pages > 1 ? `<div class="pager"><button class="btn" data-do="prev" ${bookPage ? '' : 'disabled'} type="button">‹</button>${bookPage + 1} / ${pages}<button class="btn" data-do="next" ${bookPage < pages - 1 ? '' : 'disabled'} type="button">›</button></div>` : ''}`;
     F.innerHTML = `<button class="btn" data-do="close" type="button">닫기</button>`;
@@ -667,6 +679,7 @@ function show(){
   document.querySelectorAll('.meId').forEach(e => { e.textContent = (auth.id === 'MASTER' ? '👑 ' : '') + auth.id; });
   lastArt = '';
   if (FR) FR.start();
+  if (WK) WK.paint();
   if (pet){ paintHome(); checkEvolve(); }
   else if (naming) paintNaming();
   else paintStart();
@@ -702,6 +715,19 @@ FR = initFriends({
   expired,
   duoChanged: () => { if (pet && !$('#home').hidden) paintHome(); },
   fightEnded: () => { if (pet){ lastArt = ''; paintHome(); } },
+  socChanged: () => { if (WK) WK.socChanged(); if (pet && !$('#home').hidden) paintHome(); },
+});
+WK = initWalk({
+  $, esc, api,
+  auth: () => auth, pet: () => pet,
+  soc: () => FR.soc(), merge: d => FR.merge(d),
+  sheetFor: () => sheetFor,
+  openSheet: what => openSheet(what),
+  closeSheet, closeSheetNow,
+  redrawSheet: refit => { if (sheetFor) drawSheet(refit); },
+  expired,
+  busy: () => FR.fighting(),
+  lookChanged: () => { if (pet && !$('#home').hidden){ lastArt = ''; paintHome(); } },
 });
 
 (async () => {

@@ -18,6 +18,8 @@
  *   chat {id, before?} · say {id, text}
  *   fight-ask {to} · fight-ok {id} · fight-no {id} · fight-cancel · fight · move {i, turn} · fight-quit · fight-done
  *   tg-ask {to} · tg-ok {id} · tg-no {id} · tg-end      함께 있기 — 둘 다 받아들이면 서로의 화면에 함께 보인다
+ *   walk {lat, lng, acc} · walk-stop · catch {q} · run      산책 (실제 걸음 · GPS) — 걸은 만큼 야생 아이를 만나고, 잡으면 옷 · 효과 · 메타코인
+ *   buy {item, to?} · gift {item, to} · equip {item | slot} · gf-ok    스토어 · 가방 · 선물 (메타코인만 — 실제 결제는 없다)
  * 실시간은 화면이 묻는다 (평소 15초, 채팅 3초, 파이트 1.2초). 웹소켓을 쓰지 않는 것은 단순하게 두려는 것 —
  * 객체 하나가 모두를 받으므로 접속 표시(`seen`)도 기억 하나로 된다.
  * 친구 관계 · 전적은 계정 줄과 **따로** `soc` 표에 둔다 (아이 저장과 겹쳐 쓰지 않게). 글은 `chat` 표 (짝마다 300개까지),
@@ -48,6 +50,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import * as B from './shared/raise/js/battle.js';
+import { ITEMS, fits, cleanLook } from './shared/raise/js/items.js';
 
 const ID_RE = /^[A-Z0-9_]{3,16}$/;
 const ID_WHY = '아이디는 영문 대문자 · 숫자 · _ 로 3~16자예요';
@@ -62,6 +65,30 @@ const ITER = 10000;            // 계정마다 횟수를 적어 둔다 (u.iter) 
 const TOKEN_DAYS = 30;
 const MAX_BODY = 48 * 1024;
 const WINDOW = 10 * 60 * 1000;
+const COIN_START = 50, COIN_WIN = 10, INV_MAX = 99, DEX_MAX = 300, GF_MAX = 30;
+const WALK_SPEED = 7, WALK_JUMP = 400, WALK_ACC = 50;      // 초속 7m 넘게 움직이면(차 · 자전거) 세지 않는다, 400m 넘게 건너뛰어도
+const STAGE_W = [0, 30, 24, 18, 12, 8, 5, 3], CATCH_BASE = [0, .8, .72, .64, .55, .46, .38, .3];
+const TYPES6 = ['plant', 'dog', 'cat', 'animal', 'bug', 'monster'];
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const kday = t => Math.floor((t + 9 * 3600000) / 86400000);
+function hav(a, b, c, d){
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const x = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(x)));
+}
+function newEnc(){
+  let n = Math.random() * STAGE_W.reduce((x, y) => x + y, 0), stage = 1;
+  for (let i = 1; i < STAGE_W.length; i++){ n -= STAGE_W[i]; if (n < 0){ stage = i; break; } }
+  return { id: b64u(rand(6)), type: TYPES6[rnd(0, 5)], sp: rnd(0, 19), stage, tries: 3, at: Date.now() };
+}
+/** 잡았을 때 — 메타코인 45%, 옷 · 효과 55% (비싼 것일수록 드물게) */
+function rollReward(stage){
+  if (Math.random() < 0.45) return { coin: 5 + stage * 3 + rnd(0, 10) };
+  const keys = Object.keys(ITEMS), w = keys.map(k => 1 / ITEMS[k].p);
+  let n = Math.random() * w.reduce((x, y) => x + y, 0);
+  for (let i = 0; i < keys.length; i++){ n -= w[i]; if (n < 0) return { item: keys[i] }; }
+  return { item: keys[0] };
+}
 const FR_MAX = 100, IN_MAX = 50, BLOCK_MAX = 200, CHAT_KEEP = 300, MSG_MAX = 120, ONLINE_MS = 45000;
 const enc = new TextEncoder(), dec = new TextDecoder();
 const rm = (a, x) => (a || []).filter(v => v !== x);
@@ -146,6 +173,7 @@ export class RaiseVault extends DurableObject {
     const row = this.sql.exec('SELECT data FROM soc WHERE k = ?', k).toArray()[0];
     const got = row ? await this.open(k, row.data) : null;
     const s = { f: [], i: [], o: [], b: [], ti: [], to: null, tg: null, fq: null, fo: null, fight: null, bt: { w: 0, l: 0, pts: {}, rest: 0, pid: 0 },
+      coin: COIN_START, inv: {}, look: {}, gf: [], dex: [], wk: null, enc: null,
       ...(got && got.id === id ? got : {}), id };
     return { k, s };
   }
@@ -155,6 +183,7 @@ export class RaiseVault extends DurableObject {
     if (c && Date.now() - c.at < 20000) return c.card;
     const got = await this.load(id);
     const card = got ? cardOf(got.u.pet) : null;
+    if (card) card.look = cleanLook((await this.loadSoc(id)).s.look, card.type);
     this.pc.set(id, { at: Date.now(), card, gone: !got });
     if (this.pc.size > 5000) this.pc.clear();
     return card;
@@ -205,6 +234,7 @@ export class RaiseVault extends DurableObject {
       if (!(await this.load(id))) continue;       // 지운 계정
       const s = await this.loadSoc(id);
       f.got[k] = B.reward(s.s.bt, f.win === id, now);
+      if (f.win === id){ s.s.coin = (s.s.coin | 0) + COIN_WIN; f.got[k].push('coin'); }
       await this.storeSoc(s);
     }
     f.paid = true;
@@ -212,7 +242,7 @@ export class RaiseVault extends DurableObject {
   /** 파이트를 내 쪽에서 본 모습 — 상대가 고른 기술은 감춘다 */
   fightView(f, me){
     const mk = f.a.id === me ? 'a' : 'b', yk = mk === 'a' ? 'b' : 'a';
-    const pub = s => ({ id: s.id, name: s.name, type: s.type, sp: s.sp, stage: s.stage, hue: s.hue, st: s.st, hp: s.hp, au: s.au, du: s.du, last: s.last ?? -1 });
+    const pub = s => ({ id: s.id, name: s.name, type: s.type, sp: s.sp, stage: s.stage, hue: s.hue, st: s.st, hp: s.hp, au: s.au, du: s.du, last: s.last ?? -1, look: s.look || {} });
     return { fid: f.fid, turn: f.turn, left: f.over ? 0 : Math.max(0, f.dl - Date.now()), log: f.log, over: f.over, win: f.win, why: f.why,
       me: { ...pub(f[mk]), pick: f[mk].pick }, you: { ...pub(f[yk]), picked: f[yk].pick >= 0 }, got: f.got ? f.got[mk] || [] : [] };
   }
@@ -417,8 +447,8 @@ export class RaiseVault extends DurableObject {
       return json({ ok: true });
     }
 
-    if (path.startsWith('fr-') || path.startsWith('tg-') || path.startsWith('fight') ||
-        ['social', 'view', 'chat', 'say', 'move'].includes(path)) return this.social(path, b, u);
+    if (path.startsWith('fr-') || path.startsWith('tg-') || path.startsWith('fight') || path.startsWith('walk') ||
+        ['social', 'view', 'chat', 'say', 'move', 'catch', 'run', 'buy', 'gift', 'equip', 'gf-ok'].includes(path)) return this.social(path, b, u);
 
     return fail('없는 길이에요', 404);
   }
@@ -466,8 +496,97 @@ export class RaiseVault extends DurableObject {
       if (dirty) await save(me);
       return json({ f, i: S.i, o: S.o, b: S.b, ti: S.ti, to: S.to, fq: S.fq, fo: S.fo, fight,
         tg: S.tg ? { id: S.tg, on: this.online(S.tg), pet: await this.card(S.tg) } : null,
-        bt: { w: S.bt.w | 0, l: S.bt.l | 0, pts: B.cleanPts(S.bt.pts), rest: S.bt.rest || 0 }, now });
+        bt: { w: S.bt.w | 0, l: S.bt.l | 0, pts: B.cleanPts(S.bt.pts), rest: S.bt.rest || 0 }, now, ...this.bag(S, u) });
     }
+
+    /* ─── 산책 (실제 걸음) ─── */
+    if (path === 'walk'){
+      const lat = +b.lat, lng = +b.lng, acc = +b.acc || 999;
+      if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return fail('위치가 이상해요');
+      const day = kday(now);
+      const w = S.wk || (S.wk = { m: 0, need: rnd(90, 200), day, dm: 0 });
+      if (w.day !== day){ w.day = day; w.dm = 0; }
+      let weak = false;
+      if (now - (w.t || 0) >= 3000){
+        if (acc > WALK_ACC) weak = true;
+        else if (w.lat == null){ w.lat = +lat.toFixed(5); w.lng = +lng.toFixed(5); w.t = now; }
+        else {
+          const d = hav(w.lat, w.lng, lat, lng), dt = Math.max(1, (now - w.t) / 1000);
+          if (d >= Math.max(8, acc * 0.6)){
+            if (d / dt <= WALK_SPEED && d < WALK_JUMP){ w.m += d; w.dm += d; }
+            w.lat = +lat.toFixed(5); w.lng = +lng.toFixed(5); w.t = now;
+          }
+        }
+        if (!S.enc && w.m >= w.need){ S.enc = newEnc(); w.m = 0; w.need = rnd(90, 200); }
+        await save(me);
+      }
+      return json({ ...this.walkOut(S), weak });
+    }
+    if (path === 'walk-stop'){                 // 멈추면 마지막 자리를 지운다 (걸은 거리만 남긴다)
+      if (S.wk){ delete S.wk.lat; delete S.wk.lng; delete S.wk.t; await save(me); }
+      return json(this.walkOut(S));
+    }
+    if (path === 'catch' || path === 'run'){
+      const e = S.enc;
+      if (!e) return fail('만난 아이가 없어요', 404);
+      if (path === 'run'){ S.enc = null; await save(me); return json({ ok: true, ...this.bag(S, u) }); }
+      if (this.over('ct:' + u.id, 120)) return fail('잠시 뒤에 다시 해 주세요', 429);
+      const q = Math.max(0, Math.min(1, +b.q || 0));
+      const ok = Math.random() < Math.min(0.97, CATCH_BASE[e.stage] * (0.55 + 0.75 * q));
+      let reward = null, fled = false;
+      if (ok){
+        reward = rollReward(e.stage);
+        if (reward.coin) S.coin = (S.coin | 0) + reward.coin;
+        else S.inv[reward.item] = Math.min(INV_MAX, (S.inv[reward.item] | 0) + 1);
+        S.dex = [{ type: e.type, sp: e.sp, stage: e.stage, at: now }, ...(S.dex || [])].slice(0, DEX_MAX);
+        S.enc = null;
+      } else if (--e.tries <= 0){ S.enc = null; fled = true; }
+      await save(me);
+      return json({ caught: ok, fled, tries: e.tries, reward, enc: S.enc, ...this.bag(S, u) });
+    }
+
+    /* ─── 스토어 · 가방 · 선물 ─── */
+    if (path === 'buy' || path === 'gift'){
+      const key = String(b.item || '');
+      const it = ITEMS[key];
+      if (!it) return fail('없는 물건이에요');
+      if (this.over('buy:' + u.id, 120)) return fail('잠시 뒤에 다시 해 주세요', 429);
+      const toId = b.to ? normId(b.to) : '';
+      let y = null;
+      if (toId){
+        if (!isFriend(toId)) return fail('친구에게만 선물할 수 있어요', 403);
+        y = await other(toId);
+        if (!y) return fail('없는 아이디예요', 404);
+      } else if (path === 'gift') return fail('누구에게 줄지 골라 주세요');
+      if (path === 'buy'){
+        if ((S.coin | 0) < it.p) return fail(`메타코인이 모자라요 (${it.p - (S.coin | 0)} 더 필요해요)`);
+        S.coin -= it.p;
+      } else {
+        if (!((S.inv[key] | 0) > 0)) return fail('가방에 없는 물건이에요');
+        S.inv[key]--;
+        if (!S.inv[key]){ delete S.inv[key]; for (const sl in S.look) if (S.look[sl] === key) delete S.look[sl]; }
+      }
+      const tgt = y ? y.soc.s : S;
+      if ((tgt.inv[key] | 0) >= INV_MAX) return fail('더 넣을 수 없어요 (한 가지에 99개까지)');
+      tgt.inv[key] = (tgt.inv[key] | 0) + 1;
+      if (y){ y.soc.s.gf = [{ f: u.id, i: key, at: now }, ...(y.soc.s.gf || [])].slice(0, GF_MAX); this.pc.delete(y.id); }
+      await save(me); if (y) await save(y.soc);
+      return json({ ok: true, msg: y ? `${y.id}에게 ${it.n}(을)를 선물했어요 🎁` : `${it.n}(을)를 샀어요`, ...this.bag(S, u) });
+    }
+    if (path === 'equip'){
+      const pet = u.pet;
+      if (b.item){
+        const key = String(b.item), it = ITEMS[key];
+        if (!it || !((S.inv[key] | 0) > 0)) return fail('가방에 없는 물건이에요');
+        if (!pet || !(pet.stage > 0)) return fail('깨어난 아이만 입을 수 있어요');
+        if (!fits(key, pet.type)) return fail('이 아이에게는 맞지 않아요');
+        S.look = { ...cleanLook(S.look, pet.type), [it.s]: key };
+      } else if (b.slot) delete S.look[String(b.slot)];
+      this.pc.delete(u.id);
+      await save(me);
+      return json({ ok: true, ...this.bag(S, u) });
+    }
+    if (path === 'gf-ok'){ S.gf = []; await save(me); return json({ ok: true, ...this.bag(S, u) }); }
 
     /* ─── 친구 신청 · 받기 · 끊기 ─── */
     if (path === 'fr-req'){
@@ -525,7 +644,9 @@ export class RaiseVault extends DurableObject {
       const ys = id === u.id ? me : await this.loadSoc(id);
       const pet = acct.u.pet;
       if (this.fixBt(ys.s, pet)) await save(ys);
-      return json({ id, on: id === u.id || this.online(id), pet: cardOf(pet), st: pet ? B.statsOf(pet, ys.s.bt.pts) : null,
+      const pc = cardOf(pet);
+      if (pc) pc.look = cleanLook(ys.s.look, pc.type);
+      return json({ id, on: id === u.id || this.online(id), pet: pc, st: pet ? B.statsOf(pet, ys.s.bt.pts) : null,
         bt: { w: ys.s.bt.w | 0, l: ys.s.bt.l | 0, pts: B.cleanPts(ys.s.bt.pts), rest: ys.s.bt.rest || 0 },
         why: B.whyNot(pet, ys.s.bt.rest, now), tg: S.tg === id, since: acct.u.at || 0 });
     }
@@ -622,7 +743,9 @@ export class RaiseVault extends DurableObject {
       }
       if (!S.fq || S.fq.id !== y.id) return fail('신청이 없어졌어요', 404);
       const fid = b64u(rand(9));
-      const x = { k: await this.fightKey(fid), f: B.newFight(fid, B.side(y.id, yourPet, y.soc.s.bt.pts), B.side(u.id, myPet, S.bt.pts), now) };
+      const sa = B.side(y.id, yourPet, y.soc.s.bt.pts), sb = B.side(u.id, myPet, S.bt.pts);
+      sa.look = cleanLook(y.soc.s.look, yourPet.type); sb.look = cleanLook(S.look, myPet.type);
+      const x = { k: await this.fightKey(fid), f: B.newFight(fid, sa, sb, now) };
       await this.storeFight(x);
       for (const old of [S.fight, y.soc.s.fight]) if (old) this.sql.exec('DELETE FROM fight WHERE k = ?', await this.fightKey(old));
       S.fight = fid; y.soc.s.fight = fid; S.fq = null; y.soc.s.fo = null;
@@ -669,6 +792,15 @@ export class RaiseVault extends DurableObject {
     }
 
     return fail('없는 길이에요', 404);
+  }
+
+  /** 내 지갑 · 가방 · 입은 것 · 받은 선물 · 잡은 아이 · 산책 */
+  bag(S, u){
+    return { coin: S.coin | 0, inv: S.inv || {}, look: cleanLook(S.look, u.pet && u.pet.type), gf: S.gf || [], dex: S.dex || [], ...this.walkOut(S) };
+  }
+  walkOut(S){
+    const w = S.wk, day = kday(Date.now());
+    return { walk: { m: w ? Math.round(w.m) : 0, need: w ? w.need : 150, dm: w && w.day === day ? Math.round(w.dm) : 0 }, enc: S.enc || null };
   }
 
   befriend(a, b){
