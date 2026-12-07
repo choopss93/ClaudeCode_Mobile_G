@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 1 | `design/` | 아토믹 디자인 · **매번 확인용** |
 | 2 | `my/` | MY (개인) — `my/admin/` 어드민 · `my/front/` 프론트 |
-| 3 | `shared/` | 공용 (공유 서비스) — **Metaversal Studio** 첫 화면 · 계정 · 캐릭터 → `shared/game/world/` 무지개 정원, `shared/game/poker/` Memory Poker, `shared/game/tower/` Tower 13, `shared/game/sunday/` 어메이징 선데이, `shared/game/lucky/` Lucky 주사위, `shared/game/spot/` 틀린그림찾기, `shared/game/wall/` Pass the Wall |
+| 3 | `shared/` | 공용 (공유 서비스) — **Metaversal Studio** 첫 화면 · 계정 · 캐릭터 → `shared/game/world/` 무지개 정원, `shared/game/poker/` Memory Poker, `shared/game/tower/` Tower 13, `shared/game/sunday/` 어메이징 선데이, `shared/game/lucky/` Lucky 주사위, `shared/game/spot/` 틀린그림찾기, `shared/game/wall/` Pass the Wall · **Studio 와 별개**: `shared/raise/` 레이즈 |
 | 4 | `etc/` | 기타 (임시) |
 
 ## 1번은 "확인하고 작업하는" 자리
@@ -1325,6 +1325,23 @@
 - 검사: 노드로 봇끼리 인원 · 팀전마다 수십 판 (다 끝나는지, 길이 막힌 말이 없는지, 한 칸에 둘이 없는지), 브라우저로 혼자(봇 셋) ·
   여섯 명 팀전(13×13, 1분 넘기기)을 돌리고, 다섯 크기에서 설정 · 판 · 벽 놓기 · 결과를 잰다.
 - 고친 뒤에는 `index.html` 의 `main.js?v=` 와 `.ver` 를 같이 올린다.
+
+## 레이즈 (`shared/raise/`)
+
+- **Metaversal Studio 와 아예 다른 게임** (사용자 요청) — Studio 메뉴에 넣지 않고, Studio 계정도 쓰지 않는다. 주소
+  `/shared/raise/` (공개 쪽이라 잠금 설정은 그대로). 아이는 이 기기 `localStorage.raise` 에만, 도감은 `raise.book`.
+- 캐릭터 키우기 (사용자가 정함): 알 종류 **식물 · 강아지 · 고양이 · 동물 · 곤충 · 괴물 · 랜덤** 중 골라 받는다 → 깨어나면
+  1번째 모습 → **여섯 번 진화** → **7번째 모습이 최종 진화**. 모습 이름은 `rules.js` 의 `FORMS` ([0] 은 알).
+- **실제 시간** (사용자가 고름) — 시각은 `serverNow()`. 앱을 닫아도 배부름 · 기분 · 청결 · 기운이 줄고, 돌아오면 `advance` 가
+  1분씩 따라 잡는다 (일주일까지). 자라는 것은 '잘 돌본 시간' (`NEED` — 알 3분, 20분 · 1 · 3 · 6 · 12 · 24시간, 모두 약 46시간).
+  평균 55 이상이면 제 빠르기, 25~55 반, 그 아래 · 아프면 멈춘다. **죽지 않는다** — 하나라도 0 이면 아프고, 💊 치료로 낫는다.
+  자는 동안은 기운이 차고 배고픔 · 청결이 반만 준다. 알은 톡 하면 4초씩 빨리 깬다. 가장 많이 한 돌봄이 성격 (`traitOf`).
+- 그림은 `js/art.js` — SVG 를 코드로 짓는다. 종류마다 함수 하나가 모습 1~7 을 조금씩 더해 그리고, 바깥에서 0.6~1배로 줄인다.
+  아이마다 `hue` 로 빛깔이 조금씩 다르다. 표정은 happy · ok · sad · sleep · sick.
+- 규칙은 `js/rules.js` (노드에서 바로 돌려 볼 수 있다), 화면은 `js/main.js`. 창은 `#sheet` 하나에 내용만 바꾼다
+  (`assets/ui.js` 는 잠금 안이라 공개 페이지가 못 쓴다).
+- 미리보기 그림은 `shared/raise/og.jpg` (art.js 를 그려 찍은 것 — 그림을 바꾸면 다시 찍는다).
+- 고친 뒤에는 `index.html` 의 `main.js?v=` · `.ver`, 그리고 `main.js` 안의 `rules.js?v=` · `art.js?v=` 를 같이 올린다.
 
 ## 기술 제약
 

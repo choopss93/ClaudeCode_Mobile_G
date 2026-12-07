@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>레이즈</title>
+<meta name="description" content="알을 골라 받아 깨우고, 일곱 번째 모습까지 키우는 실시간 육성 게임.">
+<meta name="theme-color" content="#FFF6EE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16120F" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta property="og:title" content="레이즈">
+<meta property="og:description" content="알을 받아 깨우고, 여섯 번 진화해 최종 모습까지 키워요.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="레이즈">
+<meta property="og:url" content="https://claudecode-mobile-g.choopss93.workers.dev/shared/raise/">
+<!-- 링크 미리보기 그림 (카카오톡 · 메시지 등). 주소는 꼭 전체 주소로 -->
+<meta property="og:image" content="https://claudecode-mobile-g.choopss93.workers.dev/shared/raise/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="레이즈 — 알과 일곱 모습">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="../../assets/base.css">
+<style>
+  /* 강조색만 덮어쓴다 — 따뜻한 살굿빛 */
+  :root{ --accent:#D9663F; --accent-soft:#FBE6DC; --bg:#FFF6EE; --surface:#FFFFFF; --surface-2:#F6EADF; --line:#EADBCD }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){ --accent:#F2936B; --accent-ink:#1E120C; --accent-soft:#3A2419;
+      --bg:#16120F; --surface:#201A16; --surface-2:#2A231E; --line:#3A302A }
+  }
+  html{touch-action:manipulation}
+  body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  input{-webkit-user-select:text;user-select:text}
+  .field{font-size:16px}
+  .wrap{max-width:560px;padding-inline:max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));padding-bottom:max(10px, env(safe-area-inset-bottom))}
+  section{flex:1;min-height:0;display:flex;flex-direction:column}
+  .ver{flex:none;margin:2px 0 0;text-align:center;color:var(--faint);font-size:10.5px;height:14px;line-height:14px}
+  .title{background:linear-gradient(100deg,#F2936B,#E8B04A 55%,#7CC79C);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+  /* ─── 첫 화면: 알 고르기 ─── */
+  #start header{padding-block:18px 12px}
+  #start h1{font-size:30px}
+  #eggs{flex:1;min-height:0;margin-top:12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:8px}
+  .egg{font:inherit;color:inherit;cursor:pointer;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    background:var(--surface);border:2px solid var(--line);border-radius:14px;padding:6px 4px;container-type:size}
+  .egg svg{width:min(100cqw,calc(100cqh - 24px));height:min(100cqw,calc(100cqh - 24px));flex:none}
+  .egg b{font-size:13px;font-weight:600;line-height:18px;white-space:nowrap}
+  .egg[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+  .egg:active{transform:scale(.97)}
+  #startForm{flex:none;display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  #startForm label{font-size:12px;color:var(--muted);font-weight:600}
+  #startForm .btn{min-height:48px;font-size:16px}
+  #startMsg{margin:0;min-height:18px;font-size:12.5px;color:var(--muted);text-align:center}
+
+  /* ─── 키우는 화면 — 자리마다 높이를 못 박아 상태가 바뀌어도 들썩이지 않는다 ─── */
+  #home .top{flex:none;display:flex;align-items:center;gap:10px;height:58px;padding-top:6px}
+  #home .who{flex:1;min-width:0}
+  #petName{margin:0;font-size:20px;font-weight:700;line-height:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #petForm{margin:0;color:var(--muted);font-size:12.5px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .steps{display:flex;gap:4px;flex:none}
+  .steps i{width:10px;height:10px;border-radius:50%;background:var(--line)}
+  .steps i.on{background:var(--accent)}
+  .steps i.now{box-shadow:0 0 0 3px var(--accent-soft)}
+  #stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;
+    border-radius:20px;background:radial-gradient(ellipse 42% 9% at 50% 87%, var(--surface-2) 0 98%, transparent 100%), var(--surface);border:1px solid var(--line);container-type:size;cursor:pointer;overflow:hidden}
+  #stage .pet{width:min(96cqw,96cqh);height:min(96cqw,96cqh);transform-origin:50% 88%;animation:bob 2.4s ease-in-out infinite}
+  #stage.sleep .pet{animation:breathe 4s ease-in-out infinite;filter:brightness(.82)}
+  #stage.sleep{background:radial-gradient(ellipse 42% 9% at 50% 87%, rgba(255,255,255,.06) 0 98%, transparent 100%), #2B2E4A}
+  #stage.sick .pet{animation:shiver .5s linear infinite;filter:saturate(.55)}
+  #stage.hop .pet{animation:hop .5s ease-out}
+  #stage.evolve .pet{animation:glow 1.2s ease-out}
+  @keyframes bob{50%{transform:translateY(-3%) scaleY(1.02)}}
+  @keyframes breathe{50%{transform:scaleY(.97)}}
+  @keyframes shiver{25%{transform:translateX(-1%)}75%{transform:translateX(1%)}}
+  @keyframes hop{30%{transform:translateY(-12%) scaleY(1.05)}60%{transform:translateY(0) scaleY(.94)}}
+  @keyframes glow{0%{filter:brightness(3) blur(4px);transform:scale(.8)}100%{filter:none}}
+  #say{position:absolute;top:10px;left:50%;transform:translateX(-50%);max-width:86%;background:var(--surface);color:var(--ink);border:1px solid var(--line);
+    border-radius:14px;padding:5px 12px;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:var(--shadow);pointer-events:none;transition:opacity .25s}
+  #say.off{opacity:0}
+  #zzz{position:absolute;right:16%;top:22%;font-size:22px;font-weight:700;color:#C9D0FF;pointer-events:none}
+  .heart{position:absolute;pointer-events:none;font-size:22px;animation:up 1s ease-out forwards}
+  @keyframes up{to{transform:translateY(-60px);opacity:0}}
+  #grow{flex:none;height:40px;margin-top:8px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+  #growTxt{font-size:12.5px;color:var(--muted);line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;gap:6px}
+  #growTxt b{color:var(--ink);font-weight:600}
+  #growTxt .r{margin-left:auto;flex:none}
+  .bar{height:8px;border-radius:8px;background:var(--surface-2);overflow:hidden}
+  .bar i{display:block;height:100%;border-radius:8px;background:var(--accent);transition:width .4s}
+  #growBtn{min-height:40px;font-size:14px}
+  #stats{flex:none;display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-top:6px}
+  .st{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;height:22px;font-size:12px;color:var(--muted)}
+  .st .bar{height:7px}
+  .st.low .bar i{background:#E5484D}
+  .st.mid .bar i{background:#E8B04A}
+  .st.ok .bar i{background:#5DBB7E}
+  .st em{font-style:normal;font-variant-numeric:tabular-nums;width:26px;text-align:right}
+  #acts{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+  #acts button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;height:58px;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:12.5px;font-weight:600}
+  #acts button span{font-size:22px;line-height:26px}
+  #acts button:active:not(:disabled){transform:scale(.96);background:var(--surface-2)}
+  #acts button:disabled{opacity:.4;cursor:default}
+  #acts button.warn{border-color:#E5484D;background:rgba(229,72,77,.08)}
+  .wrap > footer{margin-top:8px;padding-top:6px}
+
+  /* ─── 창 ─── */
+  .big{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+  .big svg{width:min(56vw,30dvh,240px);height:min(56vw,30dvh,240px)}
+  .big b{font-size:20px} .big p{margin:0;color:var(--muted);font-size:13px}
+  .how{margin:0;padding-left:18px;font-size:13px;line-height:1.55;color:var(--muted)}
+  .how li{margin:3px 0} .how b{color:var(--ink)}
+  #book{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .bk{border:1px solid var(--line);border-radius:12px;padding:4px 4px 6px;text-align:center;min-width:0;height:118px;display:flex;flex-direction:column;align-items:center}
+  .bk svg{width:80px;height:80px;flex:none}
+  .bk b{font-size:12.5px;display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:16px}
+  .bk small{font-size:11px;color:var(--muted);line-height:14px;white-space:nowrap}
+  .bk.none{border-style:dashed;color:var(--faint);justify-content:center;font-size:12px}
+  .kinds{display:flex;gap:6px;justify-content:center;margin:0 0 10px;flex-wrap:wrap}
+  .kinds span{font-size:12px;padding:2px 9px;border-radius:99px;background:var(--surface-2);color:var(--faint)}
+  .kinds span.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+  .pager{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;font-size:12.5px;color:var(--muted)}
+  .pager .btn{min-width:44px;min-height:36px}
+  .warnTxt{color:#E5484D;font-size:13px;margin:0}
+
+  /* 키 낮은 폰 */
+  @media (max-height:600px){
+    #start header{padding-block:10px 8px} #start h1{font-size:24px} #start .sub{display:none}
+    #eggs{margin-top:8px;gap:6px} #startForm{margin-top:8px;gap:6px} #startForm .btn{min-height:44px}
+    #home .top{height:48px;padding-top:2px} #petName{font-size:17px;line-height:22px}
+    #grow{height:34px;margin-top:6px} #acts{margin-top:8px} #acts button{height:50px} #acts button span{font-size:19px;line-height:22px}
+    .st{height:19px}
+    .bk{height:104px} .bk svg{width:66px;height:66px}
+  }
+  /* 가로로 눕힌 낮은 화면 — 왼쪽 그림, 오른쪽 칸 · 단추 */
+  @media (max-height:660px){ .how{font-size:12px;line-height:1.4} .how li{margin:1px 0} }
+  @media (orientation:landscape) and (max-height:520px){
+    /* base.css 의 가로 그리드(.wrap) 대신 이 페이지는 section 안에서 나눈다 */
+    .wrap{max-width:900px;display:flex}
+    .how{columns:2;column-gap:20px} .how li{break-inside:avoid}
+    #start{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:18px}
+    #start header{grid-column:1;grid-row:1;border:0;padding:10px 0 0}
+    #start header .sub{display:block}
+    #eggs{grid-column:2;grid-row:1 / span 3;margin:8px 0 0}
+    #startForm{grid-column:1;grid-row:2;align-self:end}
+    #start footer{grid-column:1;grid-row:3}
+    #home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:16px}
+    #home .top{grid-column:2;grid-row:1}
+    #stage{grid-column:1;grid-row:1 / span 5;margin:8px 0}
+    #grow{grid-column:2;grid-row:2;margin-top:2px}
+    #stats{grid-column:2;grid-row:3}
+    #acts{grid-column:2;grid-row:4;align-self:end}
+    #acts button{height:48px}
+    #home footer{grid-column:2;grid-row:5}
+    .big svg{width:min(30vw,30dvh)!important;height:min(30vw,30dvh)!important}
+    #book{grid-template-columns:repeat(6,1fr)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 첫 화면 — 알 고르기 -->
+  <section id="start" hidden>
+    <header>
+      <p class="eyebrow">RAISE</p>
+      <h1><span class="title">레이즈</span></h1>
+      <p class="sub">알을 골라 받아요. 깨어나면 여섯 번 진화해 일곱 번째 모습까지 자라요.</p>
+    </header>
+    <div id="eggs" role="radiogroup" aria-label="알 종류"></div>
+    <form id="startForm" autocomplete="off">
+      <label for="nameIn">이름 (비워 두면 종류 이름)</label>
+      <input id="nameIn" class="field" maxlength="10" placeholder="예: 콩이">
+      <button class="btn primary" type="submit" id="takeBtn" disabled>알을 골라 주세요</button>
+    </form>
+    <footer><button class="info" type="button" data-open="how">ⓘ 이 페이지 안내</button><span class="spacer"></span><button class="info" type="button" data-open="book">📖 도감</button></footer>
+  </section>
+
+  <!-- 키우는 화면 -->
+  <section id="home" hidden>
+    <div class="top">
+      <div class="who"><h2 id="petName"></h2><p id="petForm"></p></div>
+      <div class="steps" id="steps" aria-label="진화 단계"></div>
+    </div>
+    <div id="stage" role="button" aria-label="쓰다듬기">
+      <div id="say" class="off"></div>
+      <div id="zzz" hidden>Z z</div>
+      <div id="petBox"></div>
+    </div>
+    <div id="grow"></div>
+    <div id="stats"></div>
+    <div id="acts"></div>
+    <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><button class="info" type="button" data-open="book">📖 도감</button><span class="spacer"></span><button class="info" type="button" data-open="opt">⚙ 설정</button></footer>
+  </section>
+
+  <p class="ver">레이즈 · 판 1</p>
+</div>
+
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="card2">
+    <div class="grip"></div>
+    <header><h2 id="sheetTitle"></h2><button class="x" id="sheetX" aria-label="닫기">✕</button></header>
+    <p class="sub2" id="sheetSub"></p>
+    <div class="body" id="sheetBody"></div>
+    <div class="btns" id="sheetBtns"></div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js?v=1"></script>
+</body>
+</html>
