@@ -232,8 +232,7 @@ function markEgg(){
   document.querySelectorAll('.pips button').forEach((d, i) => d.setAttribute('aria-current', i === eggAt));
   $('#car .arr.l').disabled = eggAt === 0;
   $('#car .arr.r').disabled = eggAt === EGGS.length - 1;
-  $('#takeBtn').disabled = false;
-  $('#takeBtn').textContent = `${EGGS[eggAt].label} 알 받기`;
+  $('#takeBtn').textContent = `${EGGS[eggAt].label} 알로 할래요 ›`;
 }
 function goEgg(i){
   eggAt = Math.max(0, Math.min(EGGS.length - 1, i));
@@ -281,11 +280,23 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') goEgg(eggAt - 1);
   if (e.key === 'ArrowRight') goEgg(eggAt + 1);
 });
-$('#startForm').addEventListener('submit', e => {
+/* 알을 고른 다음 페이지에서 이름을 짓는다 */
+let naming = false;
+function paintNaming(){
+  const t = EGGS[eggAt];
+  $('#nameTitle').innerHTML = `<span class="title">${t.label} 알</span>`;
+  $('#nameArt').innerHTML = svg(t.key === 'random' ? drawRandomEgg() : drawEgg(t.key));
+  $('#nameHint').textContent = t.key === 'random' ? '비워 두면 깨어난 종류 이름으로 불러요' : `비워 두면 '${t.label}' 라고 불러요`;
+}
+$('#takeBtn').addEventListener('click', () => { naming = true; $('#nameIn').value = ''; show(); });
+$('#backEgg').addEventListener('click', () => { naming = false; show(); });
+$('#nameForm').addEventListener('submit', e => {
   e.preventDefault();
-  if (!pick) return;
+  $('#nameIn').blur();
+  pick = eggKey();
   pet = newPet(pick, $('#nameIn').value, serverNow());
   $('#nameIn').value = '';
+  naming = false;
   save();
   show();
   say(pick === 'random' ? `${typeOf(pet.type).label} 알이 왔어요!` : '알을 받았어요! 톡톡 두드려 주세요');
@@ -625,11 +636,14 @@ function checkEvolve(){
 }
 function show(){
   $('#auth').hidden = !!auth;
-  $('#start').hidden = !auth || !!pet;
+  if (!auth || pet) naming = false;
+  $('#start').hidden = !auth || !!pet || naming;
+  $('#naming').hidden = !auth || !!pet || !naming;
   $('#home').hidden = !auth || !pet;
   if (!auth){ paintAuth(); return; }
   lastArt = '';
   if (pet){ paintHome(); checkEvolve(); }
+  else if (naming) paintNaming();
   else paintStart();
 }
 function step(){

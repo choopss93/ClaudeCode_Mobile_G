@@ -59,7 +59,14 @@
   .pips button::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--faint);transition:width .2s}
   .pips button[aria-current="true"]::after{width:18px;border-radius:4px;background:var(--accent)}
   #startForm{flex:none;display:flex;flex-direction:column;gap:8px;margin-top:12px}
-  #startForm label{font-size:12px;color:var(--muted);font-weight:600}
+  #naming header{padding-block:18px 12px}
+  #nameTitle{font-size:28px}
+  #nameArt{flex:1;min-height:0;margin-top:12px;display:grid;place-items:center;container-type:size;border-radius:18px;background:var(--surface);border:2px solid var(--line)}
+  #nameArt svg{width:min(92cqw,92cqh);height:min(92cqw,92cqh)}
+  #nameForm{flex:none;display:flex;flex-direction:column;gap:8px;margin-top:12px}
+  #nameForm label{font-size:12px;color:var(--muted);font-weight:600}
+  #nameForm .btn{min-height:48px;font-size:16px}
+  #nameHint{margin:0;font-size:12px;color:var(--muted);line-height:16px;min-height:16px}
   #startForm .btn{min-height:48px;font-size:16px}
   #startMsg{margin:0;min-height:18px;font-size:12.5px;color:var(--muted);text-align:center}
 
@@ -173,6 +180,7 @@
     .rec{font-size:20px;padding:10px 6px} .sheet .warnTxt{font-size:12px;margin:6px 0} .sform .field{min-height:42px} .sform{gap:6px}
     #start header{padding-block:10px 8px} #start h1{font-size:24px} #start .sub{display:none}
     #eggs{margin-top:8px;gap:4px} .slide b{font-size:17px;line-height:22px} .slide small{display:none} .slide svg{width:min(100cqw,calc(100cqh - 30px));height:min(100cqw,calc(100cqh - 30px))} #startForm{margin-top:8px;gap:6px} #startForm .btn{min-height:44px}
+    #naming header{padding-block:10px 6px} #nameTitle{font-size:22px} #naming .sub{display:none} #nameArt{margin-top:6px} #nameForm{margin-top:8px;gap:5px} #nameForm .field{min-height:42px} #nameForm .btn{min-height:44px}
     #home .top{height:48px;padding-top:2px} #petName{font-size:17px;line-height:22px}
     #grow{height:34px;margin-top:6px} #acts{margin-top:8px} #acts button{height:50px} #acts button span{font-size:19px;line-height:22px}
     .st{height:19px}
@@ -200,6 +208,11 @@
     #eggs{grid-column:2;grid-row:1 / span 3;margin:8px 0 0}
     #startForm{grid-column:1;grid-row:2;align-self:end}
     #start footer{grid-column:1;grid-row:3}
+    #naming{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:18px}
+    #naming header{grid-column:1;grid-row:1;border:0;padding:10px 0 0}
+    #nameArt{grid-column:2;grid-row:1 / span 3;margin:8px 0}
+    #nameForm{grid-column:1;grid-row:2;align-self:end;gap:5px} #nameForm .field{min-height:40px} #nameForm .btn{min-height:42px}
+    #naming footer{grid-column:1;grid-row:3}
     #home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:16px}
     #home .top{grid-column:2;grid-row:1}
     #stage{grid-column:1;grid-row:1 / span 5;margin:8px 0}
@@ -249,12 +262,27 @@
       <p class="sub">알을 골라 받아요. 종류마다 20가지 중 하나가 깨어나 일곱 번째 모습까지 자라요.</p>
     </header>
     <div id="eggs" role="group" aria-roledescription="넘기기" aria-label="알 종류"></div>
-    <form id="startForm" autocomplete="off">
-      <label for="nameIn">이름 (비워 두면 종류 이름)</label>
-      <input id="nameIn" class="field" maxlength="10" placeholder="예: 콩이">
-      <button class="btn primary" type="submit" id="takeBtn" disabled>알을 골라 주세요</button>
-    </form>
+    <div id="startForm">
+      <button class="btn primary" type="button" id="takeBtn">이 알로 할래요 ›</button>
+    </div>
     <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><span class="spacer"></span><button class="info" type="button" data-open="book">📖 도감</button><button class="info" type="button" data-open="account">👤 계정</button></footer>
+  </section>
+
+  <!-- 알을 고른 다음 — 이름 짓기 -->
+  <section id="naming" hidden>
+    <header>
+      <p class="eyebrow">RAISE · 이름 짓기</p>
+      <h1 id="nameTitle"></h1>
+      <p class="sub">이 알에서 깨어날 아이의 이름을 지어 주세요.</p>
+    </header>
+    <div id="nameArt"></div>
+    <form id="nameForm" autocomplete="off">
+      <label for="nameIn">이름 (10자까지)</label>
+      <input id="nameIn" class="field" maxlength="10" placeholder="예: 콩이" enterkeyhint="done">
+      <p id="nameHint"></p>
+      <button class="btn primary" type="submit" id="nameGo">알 받기</button>
+    </form>
+    <footer><button class="info" type="button" id="backEgg">‹ 다시 고르기</button><span class="spacer"></span><button class="info" type="button" data-open="how">ⓘ 안내</button></footer>
   </section>
 
   <!-- 키우는 화면 -->
@@ -274,7 +302,7 @@
     <footer><button class="info" type="button" data-open="how">ⓘ 안내</button><button class="info" type="button" data-open="book">📖 도감</button><span class="spacer"></span><button class="info" type="button" data-open="account">👤 계정</button><button class="info" type="button" data-open="opt">⚙ 설정</button></footer>
   </section>
 
-  <p class="ver">레이즈 · 판 5</p>
+  <p class="ver">레이즈 · 판 6</p>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -287,6 +315,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=5"></script>
+<script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>
