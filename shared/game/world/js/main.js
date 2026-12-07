@@ -1193,7 +1193,8 @@ function begin(myName, petName, petSpec, friends, myLook){
     return ci;
   }
 
-  /* 오래 누를수록 멀리 (사용자 요청) — 누른 시간 0~1.2초를 힘 0~1 로. 힘 0 이 가까이(약 2m), 1 이 멀리(약 11m) */
+  /* 오래 누를수록 멀리 (사용자 요청) — 누른 시간 0~1.2초를 힘 0~1 로. 힘 0 이 가까이(약 2m), 1 이 멀리.
+     세게 던질수록 위로 높이 포물선을 그린다 (사용자 요청 — 최대 두 배 멀리): 힘 1 은 꼭대기 5m · 첫 바닥 19m (예전 2m · 10m) */
   const CHARGE_MS = 1200;
   function throwBall(power = 0.4){
     if (tossWait > 0) return;
@@ -1208,7 +1209,7 @@ function begin(myName, petName, petSpec, friends, myLook){
     // 캐릭터가 바라보는 쪽 앞으로 (사용자 요청 — 예전엔 카메라가 보는 쪽이었다). 걸을 때 rotation.y = atan2(x, z)
     const ry = me.group.rotation.y, dx = Math.sin(ry), dz = Math.cos(ry);
     const req = { x: from.x + dx * 0.35, y: 0.78 + from.y, z: from.z + dz * 0.35,
-                  vx: dx * (3 + 8.5 * power), vy: 3.6 + 2.8 * power, vz: dz * (3 + 8.5 * power),
+                  vx: dx * (3 + 10 * power), vy: 3.6 + 8.4 * power, vz: dz * (3 + 10 * power),
                   ci: nextCi() + 16 * nextShape() };
     me.toss();                   // 던지는 동작이 보인다
     tossSeq++;                   // 남의 화면에서도 보이게
