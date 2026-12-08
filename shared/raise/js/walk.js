@@ -8,8 +8,8 @@
  * 폰 웹은 화면이 꺼지면 위치를 받지 못한다 — 걷는 동안 화면을 켜 두게(`wakeLock`) 한다.
  * 잡기 — 줄어드는 고리가 가운데 고리와 겹칠 때 던진다. 얼마나 맞았는지(q, 0~1)만 보내고 잡혔는지는 서버가 굴린다.
  */
-import { drawForm, svg } from './art.js?v=5';
-import { speciesOf, FORMS } from './rules.js?v=3';
+import { drawForm, svg } from './art.js?v=6';
+import { speciesOf, FORMS } from './rules.js?v=4';
 import { ITEMS, SLOTS, fits } from './items.js?v=2';
 
 const LOOP = 1300;                  // 고리가 한 번 줄어드는 시간

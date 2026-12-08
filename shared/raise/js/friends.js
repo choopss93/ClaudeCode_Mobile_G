@@ -9,8 +9,8 @@
  * 초대 — 공유 시트(`navigator.share`)로 `…/shared/raise/#friend=아이디` 링크를 보낸다. 아이폰에서는 에어드롭(폰 맞대기 포함) ·
  * 메시지 · 카카오톡 어느 것으로든. 받은 사람이 열면 로그인한 뒤 '친구 신청할까요?' 가 뜬다.
  */
-import { drawForm, drawEgg, svg } from './art.js?v=5';
-import { speciesOf, FORMS } from './rules.js?v=3';
+import { drawForm, drawEgg, svg } from './art.js?v=6';
+import { speciesOf, FORMS } from './rules.js?v=4';
 import { MOVES, KIND, STAT_KEYS, STAT_LABEL, whyNot } from './battle.js?v=1';
 import { serverNow } from '../../js/clock.js';
 

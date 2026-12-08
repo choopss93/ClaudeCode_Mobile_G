@@ -9,17 +9,17 @@
   --accent:#7D86E8; --accent-2:#F08FB4; --accent-3:#A9B6FA; --accent-ink:#34348A; --accent-soft:rgba(125,134,232,.16);
   --p-ink:#34348A; --p-mint-ink:#2F3C8E;
   --ink:#2B2A55; --muted:#625F8C; --faint:#9390B8;
-  --g-fill:rgba(255,255,255,.42); --g-fill-2:rgba(255,255,255,.22); --g-fill-hi:rgba(255,255,255,.62);
-  --g-stroke:rgba(255,255,255,.85); --g-stroke-2:rgba(255,255,255,.5);
-  --g-blur:blur(20px) saturate(160%);
+  --g-fill:rgba(255,255,255,.28); --g-fill-2:rgba(255,255,255,.12); --g-fill-hi:rgba(255,255,255,.46);
+  --g-stroke:rgba(255,255,255,.92); --g-stroke-2:rgba(255,255,255,.6);
+  --g-blur:blur(14px) saturate(180%) brightness(1.06);
   --g-hi:inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35), inset 0 -10px 18px -10px rgba(255,255,255,.6);
-  --g-drop:0 14px 32px -14px rgba(110,112,210,.45), 0 2px 6px -2px rgba(110,112,210,.18);
+  --g-drop:0 16px 34px -14px rgba(110,112,210,.42), 0 4px 10px -4px rgba(110,112,210,.22), 0 1px 2px rgba(110,112,210,.12);
   /* 주요 단추 — 베이비 핑크 → 페리윙클 */
-  --g-violet:linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,0) 55%),linear-gradient(120deg,rgba(250,200,220,.82),rgba(190,196,252,.8));
+  --g-violet:linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,0) 55%),linear-gradient(120deg,rgba(250,200,220,.66),rgba(190,196,252,.64));
   /* 보조 색 단추 — 페리윙클 → 하늘 */
-  --g-teal:linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,0) 55%),linear-gradient(120deg,rgba(176,186,250,.82),rgba(196,222,255,.78));
-  --g-iris:linear-gradient(135deg,rgba(250,202,222,.42),rgba(200,204,252,.42) 55%,rgba(214,230,255,.4));
-  --surface:var(--g-fill); --surface-2:var(--g-fill-2); --line:var(--g-stroke-2); --bg:#F2D3E2;
+  --g-teal:linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,0) 55%),linear-gradient(120deg,rgba(176,186,250,.64),rgba(196,222,255,.6));
+  --g-iris:linear-gradient(135deg,rgba(250,202,222,.3),rgba(200,204,252,.3) 55%,rgba(214,230,255,.28));
+  --surface:var(--g-fill); --surface-2:var(--g-fill-2); --line:var(--g-stroke-2); --bg:#FBEFF6;
   --shadow:var(--g-drop);
   /* 바탕 — 진주 구슬 몇 알 + 흐르는 페리윙클 물결 + 분홍 바닥 */
   --g-mesh:
@@ -31,26 +31,13 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3CradialGradient id='a' cx='.36' cy='.3' r='.78'%3E%3Cstop offset='0' stop-color='%23EAF1FF'/%3E%3Cstop offset='.38' stop-color='%23B8CCFA'/%3E%3Cstop offset='.78' stop-color='%238FA7EE'/%3E%3Cstop offset='1' stop-color='%237088DC'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='50' cy='50' r='49' fill='url(%23a)'/%3E%3C/svg%3E") 93% 63% / 2.4vmin no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3CradialGradient id='a' cx='.36' cy='.3' r='.78'%3E%3Cstop offset='0' stop-color='%23FFF4F8'/%3E%3Cstop offset='.38' stop-color='%23F6CFE0'/%3E%3Cstop offset='.78' stop-color='%23E6A9C6'/%3E%3Cstop offset='1' stop-color='%23C99BD0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='50' cy='50' r='49' fill='url(%23a)'/%3E%3C/svg%3E") 40% 93% / 2vmin no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3CradialGradient id='a' cx='.36' cy='.3' r='.78'%3E%3Cstop offset='0' stop-color='%23EAF1FF'/%3E%3Cstop offset='.38' stop-color='%23B8CCFA'/%3E%3Cstop offset='.78' stop-color='%238FA7EE'/%3E%3Cstop offset='1' stop-color='%237088DC'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='50' cy='50' r='49' fill='url(%23a)'/%3E%3C/svg%3E") 30% 40% / 1.8vmin no-repeat,
-    radial-gradient(85% 32% at 100% 4%, #AEB5F5 0 60%, rgba(174,181,245,0) 61.5%),
-    radial-gradient(70% 22% at 88% 0%, #C3C9F8 0 62%, rgba(195,201,248,0) 64%),
-    radial-gradient(95% 34% at -5% 98%, #A6AEF3 0 60%, rgba(166,174,243,0) 61.5%),
-    radial-gradient(60% 20% at 30% 104%, #BCC3F7 0 62%, rgba(188,195,247,0) 64%),
-    linear-gradient(165deg,#F6D6E4 0%,#F1CCDD 45%,#E9C9E3 75%,#DCCBF1 100%);
+    radial-gradient(85% 32% at 100% 4%, #CDD2FA 0 60%, rgba(205,210,250,0) 61.5%),
+    radial-gradient(70% 22% at 88% 0%, #DCE0FC 0 62%, rgba(220,224,252,0) 64%),
+    radial-gradient(95% 34% at -5% 98%, #C8CEF8 0 60%, rgba(200,206,248,0) 61.5%),
+    radial-gradient(60% 20% at 30% 104%, #D9DDFB 0 62%, rgba(217,221,251,0) 64%),
+    radial-gradient(70% 45% at 50% 38%, rgba(255,255,255,.75), rgba(255,255,255,0) 70%),
+    linear-gradient(165deg,#FDF1F7 0%,#FAE6F0 45%,#F3E6F6 75%,#E9E6FB 100%);
   color:var(--ink);
-}
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]) .lgk,:root:not([data-theme="light"]) .lgk.lgk{
-    --ink:#F2EEFF; --muted:#B9B2D3; --faint:#8C85A8; --accent-soft:rgba(150,125,255,.2);
-    --g-fill:rgba(40,34,66,.46); --g-fill-2:rgba(255,255,255,.08); --g-fill-hi:rgba(255,255,255,.16);
-    --g-stroke:rgba(255,255,255,.22); --g-stroke-2:rgba(255,255,255,.12); --bg:#14111F;
-    --g-hi:inset 0 1px 0 rgba(255,255,255,.22), inset 0 -10px 18px -10px rgba(255,255,255,.08);
-    --g-drop:0 12px 30px -12px rgba(0,0,0,.6), 0 2px 6px -2px rgba(0,0,0,.4);
-    --g-mesh:
-      radial-gradient(60% 45% at 12% 8%, rgba(120,90,240,.45), transparent 70%),
-      radial-gradient(55% 40% at 95% 22%, rgba(30,160,150,.35), transparent 70%),
-      radial-gradient(70% 50% at 85% 92%, rgba(200,80,150,.35), transparent 70%),
-      linear-gradient(160deg,#17132A,#100E1A);
-  }
 }
 .lgk{background:var(--g-mesh) fixed;background-color:var(--bg)}
 
@@ -115,11 +102,11 @@
 
 /* ─── 분자: 카드 (무대 · 칸 · 목록 줄) ─── */
 .lgk :is(.car,#nameArt,#stage,.bres){
-  background:linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.12)),linear-gradient(135deg,rgba(220,206,255,.22),rgba(255,214,232,.18) 55%,rgba(190,240,232,.2));border:1px solid var(--g-stroke);border-radius:28px;
+  background:linear-gradient(160deg,rgba(255,255,255,.4),rgba(255,255,255,.06)),linear-gradient(135deg,rgba(220,206,255,.14),rgba(255,214,232,.1) 55%,rgba(190,240,232,.12));border:1px solid var(--g-stroke);border-radius:28px;
   box-shadow:var(--g-hi),var(--g-drop);
 }
-.lgk #stage{background:radial-gradient(ellipse 42% 9% at 50% 87%, rgba(125,134,232,.14) 0 98%, transparent 100%),linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.12)),linear-gradient(135deg,rgba(220,206,255,.22),rgba(255,214,232,.18) 55%,rgba(190,240,232,.2))}
-.lgk #stage.sleep{background:radial-gradient(ellipse 42% 9% at 50% 87%, rgba(255,255,255,.06) 0 98%, transparent 100%),linear-gradient(160deg,rgba(43,46,90,.85),rgba(30,28,60,.8))}
+.lgk #stage{background:radial-gradient(ellipse 42% 9% at 50% 87%, rgba(125,134,232,.14) 0 98%, transparent 100%),linear-gradient(160deg,rgba(255,255,255,.4),rgba(255,255,255,.06)),linear-gradient(135deg,rgba(220,206,255,.14),rgba(255,214,232,.1) 55%,rgba(190,240,232,.12))}
+.lgk #stage.sleep{background:radial-gradient(ellipse 42% 9% at 50% 87%, rgba(255,255,255,.06) 0 98%, transparent 100%),linear-gradient(160deg,rgba(150,156,228,.55),rgba(186,170,232,.45))}
 .lgk :is(#acts button,.moves button,.it,.bk,.fr){
   background:linear-gradient(180deg,var(--g-fill-hi),var(--g-fill-2));border:1px solid var(--g-stroke);
   box-shadow:var(--g-hi),0 8px 20px -12px rgba(52,36,110,.35);
@@ -133,8 +120,8 @@
 .lgk .rec{background:var(--g-iris);border:1px solid var(--g-stroke)}
 
 /* ─── 분자: 올라오는 창 ─── */
-.lgk .sheet{background:rgba(100,100,180,.2);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
-.lgk .sheet .card2{background:linear-gradient(170deg,rgba(255,255,255,.7),rgba(255,255,255,.42)),linear-gradient(135deg,rgba(225,212,255,.35),rgba(255,220,236,.25) 55%,rgba(200,242,234,.3));border:1px solid var(--g-stroke);border-bottom:0;border-radius:30px 30px 0 0;
+.lgk .sheet{background:rgba(160,150,220,.14);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.lgk .sheet .card2{background:linear-gradient(170deg,rgba(255,255,255,.62),rgba(255,255,255,.34)),linear-gradient(135deg,rgba(225,212,255,.22),rgba(255,220,236,.16) 55%,rgba(200,242,234,.2));border:1px solid var(--g-stroke);border-bottom:0;border-radius:30px 30px 0 0;
   box-shadow:inset 0 1px 0 #fff,0 -12px 40px -16px rgba(52,36,110,.4)}
 .lgk .sheet .grip{background:rgba(94,88,115,.35)}
 .lgk .sheet .x{border-radius:50%;background:var(--g-fill);border:1px solid var(--g-stroke)}
@@ -143,14 +130,10 @@
 .lgk .title{background:linear-gradient(100deg,#6F78E0,#B58BE6 50%,#E47FA9);-webkit-background-clip:text;background-clip:text;color:transparent}
 .lgk .logo{background:linear-gradient(135deg,#AEB6F6,#D6C2F3 50%,#F6BCD2);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 4px 12px -2px rgba(170,140,240,.5)}
 .lgk .tabbar{margin:8px -6px max(6px,env(safe-area-inset-bottom));border:1px solid var(--g-stroke);border-radius:26px;
-  background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.25)),linear-gradient(90deg,rgba(220,206,255,.25),rgba(255,214,232,.2),rgba(190,240,232,.25));box-shadow:var(--g-hi),var(--g-drop)}
+  background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.14)),linear-gradient(90deg,rgba(220,206,255,.16),rgba(255,214,232,.12),rgba(190,240,232,.16));box-shadow:var(--g-hi),var(--g-drop)}
 .lgk .tabbar button.on{color:var(--accent)}
 .lgk .tabbar button.on .ic{filter:drop-shadow(0 2px 6px rgba(125,134,232,.5))}
 
-@media (prefers-color-scheme: dark){
-  :root:not([data-theme="light"]) .lgk :is(.car,#nameArt,#stage,.bres,.sheet .card2,.tabbar){background:linear-gradient(160deg,rgba(60,50,100,.6),rgba(30,26,52,.5))}
-  :root:not([data-theme="light"]) .lgk .tabs button[aria-selected="true"]{background:rgba(255,255,255,.16)}
-}
 @media (prefers-reduced-transparency: reduce){
   .lgk *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 }
@@ -159,3 +142,12 @@
 .lgk .st.ok .bar i{background:linear-gradient(90deg,#B4EDD5,#86D9BC)}
 .lgk .st.mid .bar i{background:linear-gradient(90deg,#FCE3A8,#F6C77E)}
 .lgk .st.low .bar i{background:linear-gradient(90deg,#FFC2C8,#F49AA4)}
+
+/* ─── 그림자는 필수 (사용자 요청) — 유리 조각마다 바닥 그림자, 글씨 · 아이콘 · 그림에도 옅은 그림자 ─── */
+.lgk :is(.btn:not(.ghost),.field,.icb,.me,.coin,.tabs,.bar,.steps i,.it,.bk,.fr,.msg p,.rec,.eye,.kinds span,.fmoves span,.buddy span){
+  box-shadow:var(--g-hi),var(--g-drop)}
+.lgk .field:focus{box-shadow:0 0 0 4px rgba(123,97,240,.18),var(--g-drop)}
+.lgk :is(h1,h2,h3,.hero,.barT,.brand b:not(.title),#petName,.big b){text-shadow:0 2px 6px rgba(110,100,200,.22),0 1px 0 rgba(255,255,255,.7)}
+.lgk .title{background:linear-gradient(100deg,#5A63D6,#9A6FDB 50%,#D9628F);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lgk .ic{filter:drop-shadow(0 1px 2px rgba(80,70,170,.25))}
+.lgk svg[viewBox="0 0 200 200"]{filter:drop-shadow(0 8px 10px rgba(90,80,170,.22))}

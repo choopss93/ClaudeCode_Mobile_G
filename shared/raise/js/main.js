@@ -6,8 +6,8 @@
  * `last` 에서 다시 셀 수 있으니 보낼 필요가 없다. 다른 기기가 먼저 저장했으면(409) 그쪽을 받는다.
  * 시간은 서버 시계(serverNow) — 폰 시계를 돌려 빨리 키울 수 없게.
  */
-import { TYPES, FORMS, FINAL, NEED, STATS, SPECIES_N, speciesOf, typeOf, newPet, advance, act, etaOf, rateOf, avgOf, traitOf, cleanPet } from './rules.js?v=3';
-import { draw, drawForm, drawEgg, svg } from './art.js?v=5';
+import { TYPES, FORMS, FINAL, NEED, STATS, SPECIES_N, speciesOf, typeOf, newPet, advance, act, etaOf, rateOf, avgOf, traitOf, cleanPet } from './rules.js?v=4';
+import { draw, drawForm, drawEgg, svg } from './art.js?v=6';
 import { serverNow, syncClock } from '../../js/clock.js';
 import { initFriends } from './friends.js?v=3';
 import { initWalk } from './walk.js?v=2';
@@ -343,7 +343,7 @@ function paintHome(){
   $('#petName').textContent = p.name;
   $('#petForm').textContent = p.stage === 0
     ? `${f[0]} · 깨어나기 전`
-    : `${speciesOf(p.type, p.sp).name} · ${f[p.stage]} · ${p.stage}/7${p.stage === FINAL ? ' · 최종 진화' : ''} · ${traitOf(p)}${FR && FR.soc() && FR.soc().bond ? ` · 💗${FR.soc().bond.lv}` : ''}`;
+    : `${speciesOf(p.type, p.sp).name} · ${p.stage}/7${p.stage === FINAL ? ' · 최종 진화' : ''} · ${traitOf(p)}${FR && FR.soc() && FR.soc().bond ? ` · 💗${FR.soc().bond.lv}` : ''}`;
   $('#steps').innerHTML = Array.from({ length: 7 }, (_, i) =>
     `<i class="${i < p.stage ? 'on' : ''} ${i + 1 === p.stage ? 'now' : ''}"></i>`).join('');
 

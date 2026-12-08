@@ -9,21 +9,26 @@ import { drawWear, drawBack, drawFx } from './items.js?v=2';
 
 const G = 176;                       // 땅 높이
 const hsl = (h, s, l, a) => a == null ? `hsl(${h|0} ${s}% ${l}%)` : `hsl(${h|0} ${s}% ${l}% / ${a})`;
-const ink = '#3A2E2A';
-const shadow = (rx = 44) => `<ellipse cx="100" cy="${G}" rx="${rx}" ry="7" fill="rgba(0,0,0,.14)"/>`;
+const ink = '#3B2F4F';                 // 짙은 자두빛 — 검정 대신 (세련되게)
+// 발밑 그림자 — svg() 가 몸의 입체 효과 밖으로 꺼내 흐리게 깐다 (data-sh)
+const shadow = (rx = 44) => `<ellipse data-sh="1" cx="100" cy="${G}" rx="${rx}" ry="7"/>`;
 
 /* ─── 얼굴 ─── */
 function eye(x, y, r, mood, iris){
-  if (mood === 'sleep') return `<path d="M${x-r} ${y} q${r} ${r*0.9} ${r*2} 0" stroke="${ink}" stroke-width="${r*0.45}" fill="none" stroke-linecap="round"/>`;
-  if (mood === 'happy') return `<path d="M${x-r} ${y+r*0.3} q${r} ${-r*1.4} ${r*2} 0" stroke="${ink}" stroke-width="${r*0.45}" fill="none" stroke-linecap="round"/>`;
-  if (mood === 'sick') return `<path d="M${x-r*0.8} ${y-r*0.8} l${r*1.6} ${r*1.6} m0 ${-r*1.6} l${-r*1.6} ${r*1.6}" stroke="${ink}" stroke-width="${r*0.4}" stroke-linecap="round"/>`;
-  if (iris) return `<ellipse cx="${x}" cy="${y}" rx="${r*0.95}" ry="${r*1.1}" fill="${iris}" stroke="${ink}" stroke-width="${r*0.25}"/><ellipse cx="${x}" cy="${y}" rx="${r*0.3}" ry="${r*0.85}" fill="${ink}"/><circle cx="${x+r*0.3}" cy="${y-r*0.45}" r="${r*0.28}" fill="#fff"/>`;
-  return `<ellipse cx="${x}" cy="${y}" rx="${r*0.8}" ry="${r}" fill="${ink}"/><circle cx="${x+r*0.25}" cy="${y-r*0.35}" r="${r*0.3}" fill="#fff"/>`;
+  if (mood === 'sleep') return `<path d="M${x-r} ${y} q${r} ${r*0.9} ${r*2} 0" stroke="${ink}" stroke-width="${r*0.4}" fill="none" stroke-linecap="round"/>`;
+  if (mood === 'happy') return `<path d="M${x-r} ${y+r*0.3} q${r} ${-r*1.4} ${r*2} 0" stroke="${ink}" stroke-width="${r*0.4}" fill="none" stroke-linecap="round"/>`;
+  if (mood === 'sick') return `<path d="M${x-r*0.8} ${y-r*0.8} l${r*1.6} ${r*1.6} m0 ${-r*1.6} l${-r*1.6} ${r*1.6}" stroke="${ink}" stroke-width="${r*0.36}" stroke-linecap="round"/>`;
+  // 반짝이는 눈 — 짙은 바탕 · 아래쪽 빛 고리(홍채) · 큰 빛 · 작은 빛
+  const ir = iris || '#7C6BB8';
+  return `<ellipse cx="${x}" cy="${y}" rx="${r*0.86}" ry="${r*1.08}" fill="${ink}"/>` +
+    `<ellipse cx="${x}" cy="${y+r*0.42}" rx="${r*0.6}" ry="${r*0.46}" fill="${ir}" opacity="${iris ? .95 : .75}"/>` +
+    `<ellipse cx="${x+r*0.24}" cy="${y-r*0.36}" rx="${r*0.34}" ry="${r*0.3}" fill="#fff"/>` +
+    `<circle cx="${x-r*0.3}" cy="${y+r*0.42}" r="${r*0.14}" fill="#fff" opacity=".9"/>`;
 }
 function mouth(x, y, w, mood){
   if (mood === 'sad' || mood === 'sick') return `<path d="M${x-w} ${y+w*0.5} q${w} ${-w*0.9} ${w*2} 0" stroke="${ink}" stroke-width="${w*0.35}" fill="none" stroke-linecap="round"/>`;
   if (mood === 'sleep') return `<ellipse cx="${x}" cy="${y+w*0.2}" rx="${w*0.35}" ry="${w*0.3}" fill="${ink}"/>`;
-  if (mood === 'happy') return `<path d="M${x-w} ${y-w*0.2} q${w} ${w*1.6} ${w*2} 0 z" fill="#C0485A"/>`;
+  if (mood === 'happy') return `<path d="M${x-w} ${y-w*0.2} q${w} ${w*1.6} ${w*2} 0 z" fill="#B54A6E"/><path d="M${x-w*0.5} ${y+w*0.55} q${w*0.5} ${w*0.35} ${w} 0" fill="#F48FB1"/>`;
   return `<path d="M${x-w*0.8} ${y} q${w*0.8} ${w*0.8} ${w*1.6} 0" stroke="${ink}" stroke-width="${w*0.35}" fill="none" stroke-linecap="round"/>`;
 }
 let anchor = null;                   // 마지막으로 그린 얼굴 자리 — 옷을 입힐 자리 (items.js)
@@ -34,8 +39,8 @@ function face(x, y, s, mood, eyes = 2, mdy = 10, iris = null){
   if (eyes === 1) o += eye(x, y, r * 1.4, mood, iris);
   else if (eyes === 3) o += eye(x - gap * 1.1, y + 2*s, r, mood, iris) + eye(x, y - 6*s, r, mood, iris) + eye(x + gap * 1.1, y + 2*s, r, mood, iris);
   else o += eye(x - gap, y, r, mood, iris) + eye(x + gap, y, r, mood, iris);
-  o += `<ellipse cx="${x - gap*1.55}" cy="${y + 8*s}" rx="${5*s}" ry="${3*s}" fill="#FF8FA3" opacity=".45"/>`;
-  o += `<ellipse cx="${x + gap*1.55}" cy="${y + 8*s}" rx="${5*s}" ry="${3*s}" fill="#FF8FA3" opacity=".45"/>`;
+  o += `<ellipse data-blush="1" cx="${x - gap*1.55}" cy="${y + 8*s}" rx="${6*s}" ry="${3.6*s}" fill="#FF9EBB" opacity=".5"/>`;
+  o += `<ellipse data-blush="1" cx="${x + gap*1.55}" cy="${y + 8*s}" rx="${6*s}" ry="${3.6*s}" fill="#FF9EBB" opacity=".5"/>`;
   o += mouth(x, y + mdy*s, 4*s, mood);
   return o;
 }
@@ -397,4 +402,32 @@ export function drawForm(type, stage, sp = 0, mood = 'ok', look = null){
   const wear = look && anchor ? drawWear(look, { ...anchor, type }) : '';
   return (look ? drawBack(look) : '') + `<g transform="translate(100 ${G}) scale(${k}) translate(-100 -${G})">${body}${wear}</g>` + (look ? drawFx(look) : '');
 }
-export const svg = (inner, cls = '') => `<svg class="${cls}" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
+/*
+ * 마무리 한 곳 (사용자 요청 — "좀 더 세련되게") — 모든 그림이 여기를 지난다.
+ *  · 굵은 테두리를 가늘고 옅게 (2px 안팎의 선만 — 꼬리처럼 선으로 그린 몸은 그대로)
+ *  · 몸 전체에 말랑한 입체(점토 · 비닐 장난감 결): 위 왼쪽 빛 · 아래 오른쪽 그늘 · 가장자리 빛줄
+ *  · 발밑 그림자는 입체 밖에서 흐리게
+ * 한 페이지에 그림이 여럿이라 필터 id 는 그림마다 새로 (같은 id 를 숨긴 그림이 쥐고 있으면 사파리가 못 찾는다).
+ */
+let uid = 0;
+function polish(inner){
+  const id = 'rz' + (++uid).toString(36);
+  const sh = [];
+  inner = inner.replace(/<ellipse data-sh="1" cx="([\d.]+)" cy="([\d.]+)" rx="([\d.]+)" ry="([\d.]+)"\/>/g, (m, cx, cy, rx, ry) => {
+    sh.push(`<ellipse cx="${cx}" cy="${+cy + 1}" rx="${rx}" ry="${ry}" fill="#5B4C8A" opacity=".22" filter="url(#${id}b)"/>`); return ''; });
+  inner = inner.replace(/stroke-width="([\d.]+)"/g, (m, w) => +w <= 3 ? `stroke-width="${(+w * 0.62).toFixed(2)}" stroke-opacity=".55"` : m);
+  const defs = `<defs>` +
+    `<filter id="${id}b" x="-30%" y="-200%" width="160%" height="500%"><feGaussianBlur stdDeviation="3.2"/></filter>` +
+    `<filter id="${id}" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">` +
+      `<feGaussianBlur in="SourceAlpha" stdDeviation="4" result="bl"/>` +
+      `<feSpecularLighting in="bl" surfaceScale="4" specularConstant=".8" specularExponent="22" lighting-color="#ffffff" result="sp"><feDistantLight azimuth="225" elevation="48"/></feSpecularLighting>` +
+      `<feComposite in="sp" in2="SourceAlpha" operator="in" result="spi"/>` +
+      `<feOffset in="SourceAlpha" dx="-5" dy="-6" result="off"/><feGaussianBlur in="off" stdDeviation="5" result="offb"/>` +
+      `<feComposite in="SourceAlpha" in2="offb" operator="out" result="rim"/>` +
+      `<feFlood flood-color="#4A3A80" flood-opacity=".22"/><feComposite in2="rim" operator="in" result="shade"/>` +
+      `<feComposite in="SourceGraphic" in2="spi" operator="arithmetic" k1="0" k2="1" k3=".5" k4="0" result="lit"/>` +
+      `<feMerge><feMergeNode in="lit"/><feMergeNode in="shade"/></feMerge>` +
+    `</filter></defs>`;
+  return defs + sh.join('') + `<g filter="url(#${id})">${inner}</g>`;
+}
+export const svg = (inner, cls = '') => `<svg class="${cls}" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${polish(inner)}</svg>`;
