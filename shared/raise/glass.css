@@ -1,28 +1,30 @@
-/* ═══ 레이즈 · Liquid Glass Kit (사용자 요청 — 모든 단추 · 카드가 투명한 유리 느낌) ═══
+/* ═══ 레이즈 · Liquid Glass Kit (사용자 요청 — 모든 단추 · 카드가 투명한 유리 느낌, 투명한 파스텔 색) ═══
    아토믹 순서: 토큰 → 원자(단추 · 입력 · 칩 · 탭 · 막대) → 분자(카드 · 창 · 앱 바 · 탭 바).
    `.lgk` 를 단 요소 안에서만 듣는다 — 레이즈는 <body class="lgk">, design/ 은 견본 칸 하나.
    base.css 는 건드리지 않는다 (다른 공간은 그대로). 확인은 design/index.html 의 'Liquid Glass' 칸. */
 
 /* ─── 토큰 ─── */
 .lgk{
-  --accent:#7B61F0; --accent-2:#2EC4B6; --accent-3:#F59AC4; --accent-ink:#fff; --accent-soft:rgba(123,97,240,.14);
-  --ink:#1E1B2E; --muted:#5E5873; --faint:#8E88A3;
-  --g-fill:rgba(255,255,255,.46); --g-fill-2:rgba(255,255,255,.28); --g-fill-hi:rgba(255,255,255,.72);
-  --g-stroke:rgba(255,255,255,.78); --g-stroke-2:rgba(255,255,255,.42);
+  --accent:#8F7AF0; --accent-2:#6CCFBE; --accent-3:#F3A7C8; --accent-ink:#3B2C7A; --accent-soft:rgba(160,140,245,.16);
+  --p-ink:#3B2C7A; --p-mint-ink:#1D6158;
+  --ink:#2A2540; --muted:#6A6383; --faint:#9A93B0;
+  --g-fill:rgba(255,255,255,.34); --g-fill-2:rgba(255,255,255,.18); --g-fill-hi:rgba(255,255,255,.56);
+  --g-stroke:rgba(255,255,255,.82); --g-stroke-2:rgba(255,255,255,.48);
   --g-blur:blur(18px) saturate(170%);
   --g-hi:inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35), inset 0 -10px 18px -10px rgba(255,255,255,.55);
-  --g-drop:0 10px 28px -12px rgba(52,36,110,.32), 0 2px 6px -2px rgba(52,36,110,.12);
-  --g-violet:linear-gradient(180deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,0) 52%),linear-gradient(135deg,rgba(150,120,255,.92),rgba(108,80,232,.9));
-  --g-teal:linear-gradient(180deg,rgba(255,255,255,.45) 0%,rgba(255,255,255,0) 52%),linear-gradient(135deg,rgba(110,226,206,.92),rgba(38,184,170,.9));
-  --g-iris:linear-gradient(135deg,rgba(255,180,200,.55),rgba(190,160,255,.5) 50%,rgba(130,220,230,.5));
-  --surface:var(--g-fill); --surface-2:var(--g-fill-2); --line:var(--g-stroke-2); --bg:#ECE7F1;
+  --g-drop:0 12px 30px -14px rgba(140,120,210,.42), 0 2px 6px -2px rgba(140,120,210,.16);
+  --g-violet:linear-gradient(180deg,rgba(255,255,255,.42) 0%,rgba(255,255,255,0) 52%),linear-gradient(135deg,rgba(200,186,255,.78),rgba(250,196,224,.68));
+  --g-teal:linear-gradient(180deg,rgba(255,255,255,.45) 0%,rgba(255,255,255,0) 52%),linear-gradient(135deg,rgba(176,240,222,.78),rgba(176,214,255,.66));
+  --g-iris:linear-gradient(135deg,rgba(255,200,220,.45),rgba(210,195,255,.42) 50%,rgba(170,232,236,.42));
+  --surface:var(--g-fill); --surface-2:var(--g-fill-2); --line:var(--g-stroke-2); --bg:#F5F1FA;
   --shadow:var(--g-drop);
   --g-mesh:
-    radial-gradient(60% 45% at 12% 8%, rgba(184,160,255,.55), transparent 70%),
-    radial-gradient(55% 40% at 95% 22%, rgba(120,226,214,.45), transparent 70%),
-    radial-gradient(70% 50% at 85% 92%, rgba(255,176,206,.5), transparent 70%),
-    radial-gradient(60% 45% at 5% 80%, rgba(160,200,255,.45), transparent 70%),
-    linear-gradient(160deg,#F3EEF6,#E6E1EE 55%,#EEE6EE);
+    radial-gradient(55% 40% at 10% 6%, rgba(206,190,255,.75), transparent 70%),
+    radial-gradient(50% 38% at 96% 20%, rgba(170,238,222,.7), transparent 70%),
+    radial-gradient(55% 40% at 70% 55%, rgba(255,224,200,.55), transparent 70%),
+    radial-gradient(65% 45% at 88% 96%, rgba(255,198,224,.75), transparent 70%),
+    radial-gradient(60% 45% at 4% 82%, rgba(186,216,255,.7), transparent 70%),
+    linear-gradient(160deg,#FAF6FD,#F2EEF8 55%,#FBF3F7);
   color:var(--ink);
 }
 @media (prefers-color-scheme: dark){
@@ -55,16 +57,16 @@
 .lgk .btn:hover:not(:disabled){background:linear-gradient(180deg,var(--g-fill-hi),var(--g-fill))}
 .lgk .btn:active:not(:disabled){transform:scale(.97)}
 .lgk .btn.primary{
-  background:var(--g-violet);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;
-  text-shadow:0 1px 2px rgba(60,30,160,.35);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.7), inset 0 -4px 10px rgba(70,40,190,.35), 0 12px 26px -10px rgba(110,80,240,.7), 0 3px 8px -3px rgba(80,50,200,.4);
+  background:var(--g-violet);color:var(--p-ink);border:1px solid rgba(255,255,255,.85);border-radius:999px;
+  text-shadow:0 1px 0 rgba(255,255,255,.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), inset 0 -6px 12px rgba(255,255,255,.35), 0 12px 26px -10px rgba(170,140,240,.65), 0 3px 8px -3px rgba(220,150,200,.35);
 }
 .lgk .btn.primary:hover:not(:disabled){background:var(--g-violet);filter:brightness(1.06)}
 .lgk .btn.teal{
-  background:var(--g-teal);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:999px;text-shadow:0 1px 2px rgba(10,110,100,.35);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.7), inset 0 -4px 10px rgba(10,130,120,.3), 0 12px 26px -10px rgba(40,190,175,.7);
+  background:var(--g-teal);color:var(--p-mint-ink);border:1px solid rgba(255,255,255,.85);border-radius:999px;text-shadow:0 1px 0 rgba(255,255,255,.6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.95), inset 0 -6px 12px rgba(255,255,255,.35), 0 12px 26px -10px rgba(110,200,190,.6);
 }
-.lgk .btn.danger{color:#E5484D;border-color:rgba(229,72,77,.35);background:linear-gradient(180deg,rgba(255,235,236,.7),rgba(255,220,222,.3))}
+.lgk .btn.danger{color:#E5484D;border-color:rgba(229,72,77,.35);background:linear-gradient(180deg,rgba(255,232,236,.6),rgba(255,214,222,.25))}
 .lgk .btn.ghost{background:none;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 .lgk .btn:disabled{opacity:.45}
 .lgk .btn:focus-visible,.lgk .icb:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -95,17 +97,17 @@
 
 /* ─── 원자: 막대 · 점 ─── */
 .lgk .bar{background:var(--g-fill-2);border:1px solid var(--g-stroke-2);box-shadow:inset 0 1px 3px rgba(52,36,110,.12)}
-.lgk .bar i{background:linear-gradient(90deg,var(--accent),#A08BFF 60%,var(--accent-2));box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
+.lgk .bar i{background:linear-gradient(90deg,#B9A8FF,#F6B6D3 55%,#8EDCCB);box-shadow:inset 0 1px 0 rgba(255,255,255,.6)}
 .lgk .steps i{background:var(--g-fill);border:1px solid var(--g-stroke)}
-.lgk .steps i.on{background:linear-gradient(135deg,#A08BFF,var(--accent));border-color:rgba(255,255,255,.6)}
+.lgk .steps i.on{background:linear-gradient(135deg,#C9BCFF,#F3B3D2);border-color:rgba(255,255,255,.6)}
 .lgk .pips button[aria-current="true"]::after{background:linear-gradient(90deg,var(--accent),var(--accent-2))}
 
 /* ─── 분자: 카드 (무대 · 칸 · 목록 줄) ─── */
 .lgk :is(.car,#nameArt,#stage,.bres){
-  background:linear-gradient(160deg,rgba(255,255,255,.62),rgba(255,255,255,.22));border:1px solid var(--g-stroke);border-radius:28px;
+  background:linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.12)),linear-gradient(135deg,rgba(220,206,255,.22),rgba(255,214,232,.18) 55%,rgba(190,240,232,.2));border:1px solid var(--g-stroke);border-radius:28px;
   box-shadow:var(--g-hi),var(--g-drop);
 }
-.lgk #stage{background:radial-gradient(ellipse 42% 9% at 50% 87%, rgba(123,97,240,.12) 0 98%, transparent 100%),linear-gradient(160deg,rgba(255,255,255,.62),rgba(255,255,255,.22))}
+.lgk #stage{background:radial-gradient(ellipse 42% 9% at 50% 87%, rgba(123,97,240,.12) 0 98%, transparent 100%),linear-gradient(160deg,rgba(255,255,255,.5),rgba(255,255,255,.12)),linear-gradient(135deg,rgba(220,206,255,.22),rgba(255,214,232,.18) 55%,rgba(190,240,232,.2))}
 .lgk #stage.sleep{background:radial-gradient(ellipse 42% 9% at 50% 87%, rgba(255,255,255,.06) 0 98%, transparent 100%),linear-gradient(160deg,rgba(43,46,90,.85),rgba(30,28,60,.8))}
 .lgk :is(#acts button,.moves button,.it,.bk,.fr){
   background:linear-gradient(180deg,var(--g-fill-hi),var(--g-fill-2));border:1px solid var(--g-stroke);
@@ -116,21 +118,21 @@
 .lgk #acts button.warn{border-color:rgba(229,72,77,.5);background:linear-gradient(180deg,rgba(255,236,238,.8),rgba(255,214,218,.35))}
 .lgk #say{background:var(--g-fill-hi);border:1px solid var(--g-stroke);box-shadow:var(--g-hi),var(--g-drop)}
 .lgk .msg p{background:var(--g-fill-hi);border:1px solid var(--g-stroke-2)}
-.lgk .msg.mine p{background:var(--g-violet);color:#fff;border-color:rgba(255,255,255,.5)}
+.lgk .msg.mine p{background:var(--g-violet);color:var(--p-ink);border-color:rgba(255,255,255,.5)}
 .lgk .rec{background:var(--g-iris);border:1px solid var(--g-stroke)}
 
 /* ─── 분자: 올라오는 창 ─── */
-.lgk .sheet{background:rgba(40,30,80,.22);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
-.lgk .sheet .card2{background:linear-gradient(170deg,rgba(255,255,255,.78),rgba(255,255,255,.52));border:1px solid var(--g-stroke);border-bottom:0;border-radius:30px 30px 0 0;
+.lgk .sheet{background:rgba(120,100,170,.18);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.lgk .sheet .card2{background:linear-gradient(170deg,rgba(255,255,255,.7),rgba(255,255,255,.42)),linear-gradient(135deg,rgba(225,212,255,.35),rgba(255,220,236,.25) 55%,rgba(200,242,234,.3));border:1px solid var(--g-stroke);border-bottom:0;border-radius:30px 30px 0 0;
   box-shadow:inset 0 1px 0 #fff,0 -12px 40px -16px rgba(52,36,110,.4)}
 .lgk .sheet .grip{background:rgba(94,88,115,.35)}
 .lgk .sheet .x{border-radius:50%;background:var(--g-fill);border:1px solid var(--g-stroke)}
 
 /* ─── 분자: 앱 바 · 탭 바(떠 있는 유리 독) ─── */
 .lgk .title{background:linear-gradient(100deg,var(--accent),#B37CF5 50%,var(--accent-2));-webkit-background-clip:text;background-clip:text;color:transparent}
-.lgk .logo{background:linear-gradient(135deg,#A08BFF,var(--accent) 50%,var(--accent-2));box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 4px 12px -2px rgba(110,80,240,.5)}
+.lgk .logo{background:linear-gradient(135deg,#C4B5FD,#F5B8D5 50%,#9FE3D5);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 4px 12px -2px rgba(170,140,240,.5)}
 .lgk .tabbar{margin:8px -6px max(6px,env(safe-area-inset-bottom));border:1px solid var(--g-stroke);border-radius:26px;
-  background:linear-gradient(180deg,rgba(255,255,255,.66),rgba(255,255,255,.36));box-shadow:var(--g-hi),var(--g-drop)}
+  background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.25)),linear-gradient(90deg,rgba(220,206,255,.25),rgba(255,214,232,.2),rgba(190,240,232,.25));box-shadow:var(--g-hi),var(--g-drop)}
 .lgk .tabbar button.on{color:var(--accent)}
 .lgk .tabbar button.on .ic{filter:drop-shadow(0 2px 6px rgba(123,97,240,.45))}
 
@@ -141,3 +143,8 @@
 @media (prefers-reduced-transparency: reduce){
   .lgk *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 }
+
+/* 상태 막대도 파스텔로 — 좋음 민트 · 보통 살구 · 낮음 분홍 */
+.lgk .st.ok .bar i{background:linear-gradient(90deg,#B4EDD5,#86D9BC)}
+.lgk .st.mid .bar i{background:linear-gradient(90deg,#FCE3A8,#F6C77E)}
+.lgk .st.low .bar i{background:linear-gradient(90deg,#FFC2C8,#F49AA4)}

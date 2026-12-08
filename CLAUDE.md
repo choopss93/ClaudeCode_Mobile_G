@@ -1419,6 +1419,7 @@
   `<body class="lgk">` 안에서만 듣는다 (base.css 는 그대로 — 다른 공간은 안 바뀐다). 토큰(`--g-fill` · `--g-stroke` · `--g-blur` · `--g-hi` ·
   `--g-drop` · `--g-violet` · `--g-teal` · `--g-iris` · `--g-mesh`, 강조색은 보라 `#7B61F0` + 청록) → 원자(`.btn` 유리 · `.btn.primary` 보라 알약 ·
   `.btn.teal` · `.btn.danger` · `.icb` · `.field` · `.me`/`.coin` 칩 · `.tabs` · `.bar`) → 분자(카드 · `#stage` · 창 `.sheet .card2` · 떠 있는 탭 바).
+  **색은 투명한 파스텔** (사용자 요청) — 단추는 연보라→분홍(`--g-violet`) · 민트→하늘(`--g-teal`) 반투명에 글씨는 짙은 보라 · 짙은 청록(`--p-ink` · `--p-mint-ink`, 흰 글씨는 파스텔에 묻힌다), 카드 · 창 · 탭 바에 무지갯빛 옅은 물(`--g-iris` 결), 막대도 파스텔.
   바탕은 옅은 색 얼룩(`--g-mesh`)이라야 유리가 보인다. 새 조각은 `glass.css` 에 더하고 `design/index.html` 의 'Liquid Glass' 창에 견본을 둔다.
   id 로 모양을 준 조각(`#acts button` 등)은 `.lgk :is(#…)` 처럼 id 를 같이 적어야 덮인다. 테두리 1px 이 생겨 단추 안이 2px 줄었다 — `#acts` 의 이모지 줄 높이를 `1.36` 으로.
 - 그림은 `js/art.js` — SVG 를 코드로 짓는다. 표정은 happy · ok · sad · sleep · sick. 한 페이지에 여러 그림이 있으므로
