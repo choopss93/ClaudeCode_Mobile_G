@@ -9,7 +9,7 @@
  * 초대 — 공유 시트(`navigator.share`)로 `…/shared/raise/#friend=아이디` 링크를 보낸다. 아이폰에서는 에어드롭(폰 맞대기 포함) ·
  * 메시지 · 카카오톡 어느 것으로든. 받은 사람이 열면 로그인한 뒤 '친구 신청할까요?' 가 뜬다.
  */
-import { drawForm, drawEgg, svg } from './art.js?v=4';
+import { drawForm, drawEgg, svg } from './art.js?v=5';
 import { speciesOf, FORMS } from './rules.js?v=3';
 import { MOVES, KIND, STAT_KEYS, STAT_LABEL, whyNot } from './battle.js?v=1';
 import { serverNow } from '../../js/clock.js';
@@ -132,7 +132,7 @@ export function initFriends(X){
       const moves = c && c.stage > 0 ? (MOVES[c.type] || []).map(m => `<span>${esc(m.n)}</span>`).join('') : '';
       B.innerHTML = `<div class="fp"><div class="fpart">${svg(artOf(c, fv.on ? 'happy' : 'ok'))}</div>
         <div class="fpinfo"><b>${c ? esc(c.name) : '아이 없음'}</b><small>${c ? (c.stage ? `${speciesOf(c.type, c.sp).name} · ${FORMS[c.type][c.stage]} · ${c.stage}/7` : '아직 알이에요') : ''}</small>
-        <small class="${fv.why ? 'warnS' : 'okS'}">${fv.why ? fv.why : '⚔ 파이트할 수 있어요'}</small>${bars}</div></div>
+        ${c && fv.bond ? `<small>💗 친밀도 ${fv.bond}단계</small>` : ''}<small class="${fv.why ? 'warnS' : 'okS'}">${fv.why ? fv.why : '⚔ 파이트할 수 있어요'}</small>${bars}</div></div>
         ${moves ? `<div class="fmoves">${moves}</div>` : ''}
         ${self ? '' : `<div class="facts">
           <button class="btn" type="button" data-do="chat">💬 채팅${friendOf(fid) && unread(friendOf(fid)) ? ' <i class="nb">•</i>' : ''}</button>
@@ -492,7 +492,7 @@ export function initFriends(X){
     /** 산책 · 스토어의 답에 실려 온 지갑 · 가방 · 입은 것을 받아 둔다 */
     merge(d){
       if (!soc || !d) return;
-      for (const k of ['coin', 'inv', 'look', 'gf', 'dex', 'walk', 'enc']) if (k in d) soc[k] = d[k];
+      for (const k of ['coin', 'inv', 'look', 'gf', 'dex', 'walk', 'enc', 'bond']) if (k in d) soc[k] = d[k];
       if (X.socChanged) X.socChanged(soc);
     },
     fighting(){ return fightOpen; },

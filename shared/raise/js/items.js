@@ -32,6 +32,20 @@ export const ITEMS = {
   halo:    { n: '무지개 후광',    s: 'fx', p: 150 },
 };
 export const ITEM_KEYS = Object.keys(ITEMS);
+
+/**
+ * 친밀도 — 산책(걷기 · 차로 가기)으로 함께 다닌 거리만큼 오른다 (사용자 요청: "경험치가 오르는 게 아니라 친밀도가 높아진다").
+ * 자라는 것(진화)과는 상관없다. n단계 → n+1단계에 500m × n 더 (1단계 0m · 2단계 500m · 3단계 1.5km … 10단계 22.5km).
+ */
+export const BOND_MAX = 10;
+const bondAt = lv => 250 * (lv - 1) * lv;          // 그 단계에 닿는 거리 (m)
+export function bondOf(m){
+  m = Math.max(0, +m || 0);
+  let lv = 1;
+  while (lv < BOND_MAX && m >= bondAt(lv + 1)) lv++;
+  const a = bondAt(lv), b = bondAt(lv + 1);
+  return lv >= BOND_MAX ? { lv, m: Math.round(m), next: 0, pct: 1 } : { lv, m: Math.round(m), next: Math.ceil(b - m), pct: (m - a) / (b - a) };
+}
 export const fits = (key, type) => { const it = ITEMS[key]; return !!it && (!it.t || !type || it.t.includes(type)); };
 export const isFx = key => ITEMS[key] && ITEMS[key].s === 'fx';
 

@@ -50,7 +50,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import * as B from './shared/raise/js/battle.js';
-import { ITEMS, fits, cleanLook } from './shared/raise/js/items.js';
+import { ITEMS, fits, cleanLook, bondOf } from './shared/raise/js/items.js';
 
 const ID_RE = /^[A-Z0-9_]{3,16}$/;
 const ID_WHY = '아이디는 영문 대문자 · 숫자 · _ 로 3~16자예요';
@@ -66,7 +66,9 @@ const TOKEN_DAYS = 30;
 const MAX_BODY = 48 * 1024;
 const WINDOW = 10 * 60 * 1000;
 const COIN_START = 50, COIN_WIN = 10, INV_MAX = 99, DEX_MAX = 300, GF_MAX = 30;
-const WALK_SPEED = 7, WALK_JUMP = 400, WALK_ACC = 50;      // 초속 7m 넘게 움직이면(차 · 자전거) 세지 않는다, 400m 넘게 건너뛰어도
+// 차로 가도 센다 (사용자 요청) — 초속 70m(252km/h) 넘으면 신호가 튄 것으로 보고, 2분 넘게 소식이 없었으면(화면을 껐던 사이) 세지 않는다.
+// 초속 7m 넘게(차) 가는 동안은 야생 아이가 나오지 않고 기다린다 — 운전 중에 화면을 만지지 않게. 멈추거나 걸으면 나온다.
+const WALK_SPEED = 70, WALK_GAP = 120, WALK_SLOW = 7, WALK_ACC = 50;
 const STAGE_W = [0, 30, 24, 18, 12, 8, 5, 3], CATCH_BASE = [0, .8, .72, .64, .55, .46, .38, .3];
 const TYPES6 = ['plant', 'dog', 'cat', 'animal', 'bug', 'monster'];
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -513,18 +515,24 @@ export class RaiseVault extends DurableObject {
         else {
           const d = hav(w.lat, w.lng, lat, lng), dt = Math.max(1, (now - w.t) / 1000);
           if (d >= Math.max(8, acc * 0.6)){
-            if (d / dt <= WALK_SPEED && d < WALK_JUMP){ w.m += d; w.dm += d; }
+            const v = d / dt;
+            if (v <= WALK_SPEED && dt <= WALK_GAP){
+              w.m += d; w.dm += d; w.v = v;
+              const pet = u.pet;              // 친밀도 — 지금 키우는 아이와 함께 다닌 거리
+              if (pet){ if (!S.bond || S.bond.born !== pet.born) S.bond = { born: pet.born, m: 0 }; S.bond.m += d; }
+            } else w.v = 0;
             w.lat = +lat.toFixed(5); w.lng = +lng.toFixed(5); w.t = now;
-          }
+          } else if (now - w.t > 15000) w.v = 0;     // 15초 넘게 제자리 — 멈춘 것
         }
-        if (!S.enc && w.m >= w.need){ S.enc = newEnc(); w.m = 0; w.need = rnd(90, 200); }
+        if (!S.enc && w.m >= w.need && !((w.v || 0) > WALK_SLOW)){ S.enc = newEnc(); w.m = 0; w.need = rnd(90, 200); }
         await save(me);
       }
-      return json({ ...this.walkOut(S), weak });
+      return json({ ...this.walkOut(S, u), weak });
     }
     if (path === 'walk-stop'){                 // 멈추면 마지막 자리를 지운다 (걸은 거리만 남긴다)
       if (S.wk){ delete S.wk.lat; delete S.wk.lng; delete S.wk.t; await save(me); }
-      return json(this.walkOut(S));
+      if (S.wk) S.wk.v = 0;
+      return json(this.walkOut(S, u));
     }
     if (path === 'catch' || path === 'run'){
       const e = S.enc;
@@ -648,7 +656,7 @@ export class RaiseVault extends DurableObject {
       if (pc) pc.look = cleanLook(ys.s.look, pc.type);
       return json({ id, on: id === u.id || this.online(id), pet: pc, st: pet ? B.statsOf(pet, ys.s.bt.pts) : null,
         bt: { w: ys.s.bt.w | 0, l: ys.s.bt.l | 0, pts: B.cleanPts(ys.s.bt.pts), rest: ys.s.bt.rest || 0 },
-        why: B.whyNot(pet, ys.s.bt.rest, now), tg: S.tg === id, since: acct.u.at || 0 });
+        why: B.whyNot(pet, ys.s.bt.rest, now), tg: S.tg === id, since: acct.u.at || 0, bond: this.bondFor(ys.s, pet).lv });
     }
 
     /* ─── 채팅 ─── */
@@ -796,11 +804,16 @@ export class RaiseVault extends DurableObject {
 
   /** 내 지갑 · 가방 · 입은 것 · 받은 선물 · 잡은 아이 · 산책 */
   bag(S, u){
-    return { coin: S.coin | 0, inv: S.inv || {}, look: cleanLook(S.look, u.pet && u.pet.type), gf: S.gf || [], dex: S.dex || [], ...this.walkOut(S) };
+    return { coin: S.coin | 0, inv: S.inv || {}, look: cleanLook(S.look, u.pet && u.pet.type), gf: S.gf || [], dex: S.dex || [], ...this.walkOut(S, u) };
   }
-  walkOut(S){
+  walkOut(S, u){
     const w = S.wk, day = kday(Date.now());
-    return { walk: { m: w ? Math.round(w.m) : 0, need: w ? w.need : 150, dm: w && w.day === day ? Math.round(w.dm) : 0 }, enc: S.enc || null };
+    return { walk: { m: w ? Math.round(w.m) : 0, need: w ? w.need : 150, dm: w && w.day === day ? Math.round(w.dm) : 0, drive: !!(w && w.v > WALK_SLOW) },
+      enc: S.enc || null, bond: this.bondFor(S, u && u.pet) };
+  }
+  /** 지금 아이의 친밀도 (새 알이면 처음부터) */
+  bondFor(S, pet){
+    return bondOf(pet && S.bond && S.bond.born === pet.born ? S.bond.m : 0);
   }
 
   befriend(a, b){

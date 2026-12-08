@@ -5,7 +5,7 @@
  * mood: happy · ok · sad · sleep · sick
  */
 import { speciesOf } from './species.js?v=3';
-import { drawWear, drawBack, drawFx } from './items.js?v=1';
+import { drawWear, drawBack, drawFx } from './items.js?v=2';
 
 const G = 176;                       // 땅 높이
 const hsl = (h, s, l, a) => a == null ? `hsl(${h|0} ${s}% ${l}%)` : `hsl(${h|0} ${s}% ${l}% / ${a})`;
