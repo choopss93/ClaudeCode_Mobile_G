@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../shared/raise/glass.css?v=1">
 <style>
   /* 이 페이지(갤러리)에서만 쓰는 표시용 스타일 — 한 화면에 칸을 늘어놓고, 누르면 창으로 연다 */
   .bar{display:flex;align-items:center;gap:8px;margin-top:10px}
@@ -64,6 +65,22 @@
   .demo .pane{position:absolute;left:10px;right:10px;bottom:0;height:96px;background:var(--surface);border:1px solid var(--line);
     border-bottom:0;border-radius:14px 14px 0 0;padding:8px 12px;font-size:12px}
   .demo .pane i{display:block;width:30px;height:3px;border-radius:3px;background:var(--line);margin:0 auto 6px}
+  /* Liquid Glass 견본 — 레이즈(shared/raise/glass.css) 의 조각을 한 판에 */
+  .gk{border-radius:16px;padding:12px;display:grid;gap:8px;background-attachment:scroll!important}
+  .gk .gr{display:flex;gap:8px;align-items:center;min-width:0}
+  .gk .gr > *{flex:1;min-width:0}
+  .gk .btn{min-height:40px;font-size:13.5px}
+  .gk .icb{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:20px;font-weight:600;cursor:default}
+  .gk .sw2{height:26px;border-radius:9px;border:1px solid var(--g-stroke);box-shadow:var(--g-hi)}
+  .gk .tabs{display:grid;grid-template-columns:1fr 1fr;margin:0}
+  .gk .tabs button{min-height:34px;font:inherit;font-size:13px;font-weight:600;border:0;background:none;color:var(--muted)}
+  .gk .bar{height:9px;border-radius:9px;overflow:hidden;display:block;margin:0}
+  .gk .bar i{display:block;height:100%;width:64%;border-radius:9px}
+  .gk .gcard{border-radius:20px;padding:10px 12px;background:linear-gradient(160deg,rgba(255,255,255,.62),rgba(255,255,255,.22)),var(--g-iris);
+    border:1px solid var(--g-stroke);box-shadow:var(--g-hi),var(--g-drop);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);font-size:12.5px}
+  .gk .gcard b{display:block;font-size:14px} .gk .gcard .bar{margin-top:6px} .gk .field{min-height:40px;font-size:16px;padding-block:6px}
+  @media (max-height:620px){ .gk .gr:first-child{display:none} #s-glass .sub2{display:none} .gk{gap:6px;padding:10px} }
+  @media (orientation:landscape) and (max-height:520px){ .gk{grid-template-columns:1fr 1fr;padding:8px;gap:6px} .gk .btn{min-height:34px} .gk .icb{width:34px;height:34px} }
 </style>
 </head>
 <body>
@@ -93,6 +110,7 @@
     <li><button class="tile" type="button" data-sheet="s-sheet"><span class="lv">Molecule</span><b>올라오는 창</b><code>.sheet</code></button></li>
     <li><button class="tile" type="button" data-sheet="s-frame"><span class="lv">Template</span><b>한 화면 틀</b><code>.wrap</code></button></li>
     <li><button class="tile" type="button" data-sheet="s-panel"><span class="lv">Organism</span><b>패널</b><code>.panel</code></button></li>
+    <li><button class="tile" type="button" data-sheet="s-glass"><span class="lv">Kit · 레이즈</span><b>Liquid Glass</b><code>.lgk</code></button></li>
   </ul>
 
   <footer>
@@ -221,6 +239,19 @@
 <div class="sheet" id="s-panel" hidden role="dialog" aria-modal="true" aria-label="패널"><div class="card2"><div class="grip"></div>
   <header><h2>패널 <code>.panel</code></h2><button class="x" type="button" data-close aria-label="닫기">✕</button></header>
   <div class="body"><div class="panel" style="margin-top:0"><div class="row-inline"><span class="pill">패널 안에 담긴 내용</span></div></div></div>
+  <div class="btns"><button class="btn" type="button" data-close>닫기</button></div>
+</div></div>
+
+<div class="sheet" id="s-glass" hidden role="dialog" aria-modal="true" aria-label="Liquid Glass"><div class="card2"><div class="grip"></div>
+  <header><h2>Liquid Glass <code>.lgk</code></h2><button class="x" type="button" data-close aria-label="닫기">✕</button></header>
+  <p class="sub2">레이즈 전용 — <code>shared/raise/glass.css</code>. 토큰 → 원자 → 분자</p>
+  <div class="body"><div class="lgk gk">
+    <div class="gr"><span class="sw2" style="background:var(--g-violet)"></span><span class="sw2" style="background:var(--g-teal)"></span><span class="sw2" style="background:var(--g-iris)"></span><span class="sw2" style="background:var(--g-fill)"></span></div>
+    <div class="gr"><button class="btn primary" type="button">Primary</button><button class="btn teal" type="button">Teal</button></div>
+    <div class="gr"><span class="icb" aria-hidden="true">＋</span><button class="btn" type="button">유리 단추</button><button class="btn danger" type="button">위험</button></div>
+    <div class="gr"><input class="field" placeholder="아이디" aria-label="견본 입력"><div class="tabs" role="tablist"><button type="button" aria-selected="true">로그인</button><button type="button" aria-selected="false">가입</button></div></div>
+    <div class="gcard"><b>카드 · 창 · 탭 바</b>유리 + 흐림 18px + 위 빛줄 + 보랏빛 그림자<span class="bar"><i></i></span></div>
+  </div></div>
   <div class="btns"><button class="btn" type="button" data-close>닫기</button></div>
 </div></div>
 

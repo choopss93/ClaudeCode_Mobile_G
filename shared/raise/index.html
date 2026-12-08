@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>레이즈</title>
 <meta name="description" content="알을 골라 받아 깨우고, 일곱 번째 모습까지 키우는 실시간 육성 게임.">
-<meta name="theme-color" content="#FFF6EE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#ECE7F1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#16120F" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,6 +22,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=block&text=%EB%A0%88%EC%9D%B4%EC%A6%88RAISELoading.">
 <link rel="stylesheet" href="../../assets/base.css">
 <style>
   /* 강조색만 덮어쓴다 — 따뜻한 살굿빛 */
@@ -453,9 +454,72 @@
     .sttop .field{min-height:36px} .sttabs{margin-top:6px} .sttabs button{min-height:32px}
     .wcaught svg{width:64px;height:64px} .bres{padding:12px 16px} .bres b{font-size:20px}
   }
+  /* ─── 들어올 때 3초 로딩 화면 (사용자 요청 — 파란 하늘 · 구름 · 통통한 로고 · 초록 막대) ─── */
+  #splash{position:fixed;inset:0;z-index:999;overflow:hidden;display:flex;flex-direction:column;align-items:center;
+    background:linear-gradient(180deg,#3F8FEA 0%,#5BA3EF 32%,#8FA8EE 62%,#B9A3EA 100%);transition:opacity .45s ease,visibility .45s}
+  #splash.out{opacity:0;visibility:hidden}
+  #splash .cl{position:absolute;border-radius:50%;background:radial-gradient(circle at 50% 35%,#fff 0%,rgba(255,255,255,.92) 45%,rgba(255,255,255,0) 72%);filter:blur(1px)}
+  #splash .cl::before,#splash .cl::after{content:"";position:absolute;border-radius:50%;background:inherit}
+  #splash .cl::before{width:70%;height:90%;left:-38%;top:22%} #splash .cl::after{width:80%;height:100%;right:-42%;top:14%}
+  #splash .cl.p{background:radial-gradient(circle at 50% 35%,#F7E9FB 0%,rgba(232,206,246,.95) 45%,rgba(224,196,244,0) 72%)}
+  #splash .sp{position:relative;flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-bottom:12vh}
+  #splash .lg{position:relative;display:grid;place-items:center;font-family:"Jua","IBM Plex Sans KR",sans-serif;line-height:.95;
+    animation:spPop .7s cubic-bezier(.3,1.6,.5,1) both}
+  #splash .lg span{grid-area:1/1;font-size:min(27vw,25vh,150px);letter-spacing:.01em;white-space:nowrap}
+  #splash .lg .o{color:#2F33C8;-webkit-text-stroke:min(5.4vw,4.6vh,30px) #2F33C8;filter:drop-shadow(0 8px 0 #1F2390) drop-shadow(0 14px 18px rgba(25,20,110,.35))}
+  #splash .lg .f,#splash .lg2 .f{position:relative}
+  #splash .lg .f{color:#fff;text-shadow:0 -3px 0 #fff,0 5px 0 #BFD6FF}
+  #splash .lg2{position:relative;display:grid;place-items:center;margin-top:min(1vw,1vh);font-family:"Jua",sans-serif;animation:spPop .7s .12s cubic-bezier(.3,1.6,.5,1) both}
+  #splash .lg2 span{grid-area:1/1;font-size:min(13vw,11vh,72px);letter-spacing:.06em}
+  #splash .lg2 .o{color:#2F33C8;-webkit-text-stroke:min(3.6vw,3vh,20px) #2F33C8;filter:drop-shadow(0 6px 0 #1F2390)}
+  #splash .lg2 .f{color:#FFF1DC;text-shadow:0 4px 0 #F2C99B}
+  #splash .tile{position:absolute;width:min(17vw,14vh,96px);aspect-ratio:1;border-radius:22%;background:#FFFDF8;display:grid;place-items:center;
+    font-size:min(10vw,8vh,56px);box-shadow:inset 0 -2px 0 #fff,0 min(1.6vw,1.3vh) 0 #E2574C,0 min(2.6vw,2.2vh) 10px rgba(30,30,120,.3);
+    z-index:2;animation:spFloat 3s ease-in-out infinite}
+  #splash .t1{left:-22%;top:-2%;transform:rotate(-22deg)} #splash .t2{right:4%;top:-34%;transform:rotate(14deg);animation-delay:-1s}
+  #splash .t3{right:-14%;top:62%;transform:rotate(18deg);animation-delay:-2s}
+  #splash .ld{position:relative;flex:none;width:min(64vw,420px);margin-bottom:max(18vh,calc(env(safe-area-inset-bottom) + 40px));text-align:center}
+  #splash .ld b{display:block;font-family:"Jua",sans-serif;font-size:min(7vw,5.4vh,30px);color:#fff;letter-spacing:.02em;margin-bottom:10px;
+    -webkit-text-stroke:1.5px #4A3FC0;paint-order:stroke fill;text-shadow:0 3px 0 #4A3FC0}
+  #splash .bar{height:min(5.6vw,4.4vh,30px);border-radius:99px;background:#262540;border:3px solid #5A54C9;box-shadow:0 4px 0 rgba(40,30,120,.35);padding:3px;overflow:hidden}
+  #splash .bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(180deg,#8CF07A,#3DC144 60%,#2EA437);
+    box-shadow:inset 0 2px 0 rgba(255,255,255,.55);animation:spFill 2.8s .1s cubic-bezier(.4,.1,.3,1) forwards}
+  @keyframes spFill{0%{width:12%}30%{width:38%}55%{width:52%}80%{width:84%}100%{width:100%}}
+  @keyframes spPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+  @keyframes spFloat{50%{translate:0 -8px}}
+  @media (orientation:landscape) and (max-height:520px){
+    #splash .sp{padding-bottom:4vh} #splash .ld{margin-bottom:9vh}
+  }
+  @media (prefers-reduced-motion:reduce){ #splash .tile,#splash .lg,#splash .lg2{animation:none} }
 </style>
+<link rel="stylesheet" href="glass.css?v=1">
 </head>
-<body>
+<body class="lgk">
+<!-- 들어올 때 3초 로딩 화면 -->
+<div id="splash" aria-label="불러오는 중" role="status">
+  <div class="cl" style="width:46vmin;height:20vmin;left:-14vw;top:3vh"></div>
+  <div class="cl" style="width:30vmin;height:15vmin;right:-8vw;top:15vh;opacity:.8"></div>
+  <div class="cl" style="width:62vmin;height:34vmin;left:-22vw;top:42vh;opacity:.55"></div>
+  <div class="cl" style="width:58vmin;height:30vmin;right:-24vw;top:34vh;opacity:.6"></div>
+  <div class="cl p" style="width:90vmin;height:54vmin;left:-30vw;bottom:8vh"></div>
+  <div class="cl p" style="width:80vmin;height:50vmin;right:-28vw;bottom:14vh"></div>
+  <div class="cl p" style="width:110vmin;height:60vmin;left:-10vw;bottom:-22vmin"></div>
+  <div class="cl p" style="width:70vmin;height:44vmin;right:-20vw;bottom:-14vmin"></div>
+  <div class="sp">
+    <div style="position:relative">
+      <span class="tile t1" aria-hidden="true">🥚</span>
+      <span class="tile t2" aria-hidden="true">🐣</span>
+      <span class="tile t3" aria-hidden="true">🌱</span>
+      <div class="lg" aria-hidden="true"><span class="o">레이즈</span><span class="f">레이즈</span></div>
+      <div class="lg2" aria-hidden="true"><span class="o">RAISE</span><span class="f">RAISE</span></div>
+    </div>
+  </div>
+  <div class="ld"><b>Loading...</b><div class="bar"><i></i></div></div>
+</div>
+<script>
+  // 3초 뒤 들어간다 (사용자 요청). 화면이 가려져 있어도 시간은 그대로 흐른다.
+  setTimeout(function(){ var s=document.getElementById('splash'); s.classList.add('out'); setTimeout(function(){ s.remove() }, 500) }, 3000);
+</script>
 <div class="wrap">
 
   <!-- 가입 · 로그인 — 레이즈만의 계정 (Studio 계정과 따로) -->
@@ -532,7 +596,7 @@
 <nav class="tabbar"><button type="button" class="on" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg><span>키우기</span></button><button type="button" data-walk="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="8.5" cy="15.5" rx="2.6" ry="3.6"/><ellipse cx="15.5" cy="8.5" rx="2.6" ry="3.6"/><path d="M7.2 21h2.6M14.2 14h2.6"/></svg><span>산책</span><i class="frBadge wkBadge" hidden>!</i></button><button type="button" data-open="book"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5Z"/></svg><span>도감</span></button><button type="button" data-fr="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M15.5 5.4a3.2 3.2 0 0 1 0 6.2M17.6 14.7c1.9.6 3.1 2.2 3.4 4.8"/></svg><span>친구</span><i class="frBadge" hidden></i></button><button type="button" data-open="opt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg><span>설정</span></button></nav>
   </section>
 
-  <p class="ver">레이즈 · 판 10</p>
+  <p class="ver">레이즈 · 판 11</p>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -590,6 +654,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=10"></script>
+<script type="module" src="js/main.js?v=11"></script>
 </body>
 </html>

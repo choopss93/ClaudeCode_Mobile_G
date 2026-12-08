@@ -1410,12 +1410,23 @@
   - 입은 것은 집 · 친구 목록 · 친구 창 · 함께 있기 · 파이트 어디서나 보인다 (`card()` 와 파이트 `side` 에 `look`). 아이 종류가 바뀌면 `cleanLook` 이 안 맞는 것을 뺀다.
   - 물건을 더할 때는 `items.js` 의 `ITEMS` 에 한 줄과 그리기 한 칸 (열쇠 이름으로 저장하므로 순서는 상관없다).
   - 검사: 노드에서 금고(`t5.mjs` — 사기 · 입기 · 선물 · 걸음 · 건너뛰기 · 약한 신호 · 잡기 · 암호화), 브라우저는 `context.setGeolocation` 으로 자리를 옮겨 가며 걷는다.
+- **들어올 때 3초 로딩 화면** (사용자 요청 — 사용자가 보여 준 퍼즐 게임 로딩 화면의 결: 파란 하늘 · 뭉게구름 · 흰 글씨에 두꺼운 남색 테두리 로고 ·
+  기울어진 타일 셋 · 'Loading...' 와 초록 막대). `index.html` 의 `#splash` — 페이지를 열 때마다 3초 뒤 사라지고 그 아래 화면은 이미 떠 있다.
+  로고 글꼴은 Google Fonts **Jua** 를 쓰는 글자만(`&text=`) 받는다. 그림 속 게임 이름 · 모양은 쓰지 않았다.
+  테두리 글자는 같은 글을 두 겹(`.o` 테두리 · `.f` 흰 글씨) 겹친다 — `.o` 에 `filter` 가 있어 `.f` 에 `position:relative` 를 안 주면 테두리 밑에 묻힌다.
+  검사 스크립트는 `#splash` 가 사라질 때까지 기다린 뒤 누른다.
+- **Liquid Glass — 모든 단추 · 카드가 투명한 유리** (사용자 요청 — 'Liquid Glass Kit' 그림, 아토믹 디자인으로). `shared/raise/glass.css` 한 곳,
+  `<body class="lgk">` 안에서만 듣는다 (base.css 는 그대로 — 다른 공간은 안 바뀐다). 토큰(`--g-fill` · `--g-stroke` · `--g-blur` · `--g-hi` ·
+  `--g-drop` · `--g-violet` · `--g-teal` · `--g-iris` · `--g-mesh`, 강조색은 보라 `#7B61F0` + 청록) → 원자(`.btn` 유리 · `.btn.primary` 보라 알약 ·
+  `.btn.teal` · `.btn.danger` · `.icb` · `.field` · `.me`/`.coin` 칩 · `.tabs` · `.bar`) → 분자(카드 · `#stage` · 창 `.sheet .card2` · 떠 있는 탭 바).
+  바탕은 옅은 색 얼룩(`--g-mesh`)이라야 유리가 보인다. 새 조각은 `glass.css` 에 더하고 `design/index.html` 의 'Liquid Glass' 창에 견본을 둔다.
+  id 로 모양을 준 조각(`#acts button` 등)은 `.lgk :is(#…)` 처럼 id 를 같이 적어야 덮인다. 테두리 1px 이 생겨 단추 안이 2px 줄었다 — `#acts` 의 이모지 줄 높이를 `1.36` 으로.
 - 그림은 `js/art.js` — SVG 를 코드로 짓는다. 표정은 happy · ok · sad · sleep · sick. 한 페이지에 여러 그림이 있으므로
   그라데이션 id 는 생명체마다 다르게 (`rb<색>`).
 - 규칙은 `js/rules.js` (노드에서 바로 돌려 볼 수 있다), 화면은 `js/main.js`. 창은 `#sheet` 하나에 내용만 바꾼다
   (`assets/ui.js` 는 잠금 안이라 공개 페이지가 못 쓴다). 창이 올라오는 동안(0.2초) 24px 아래에 있으니 잴 때는 기다린다.
 - 미리보기 그림은 `shared/raise/og.jpg` (art.js 를 그려 찍은 것 — 그림을 바꾸면 다시 찍는다).
-- 고친 뒤에는 `index.html` 의 `main.js?v=` · `.ver`, 그리고 `main.js` 안의 `rules.js?v=` · `art.js?v=` (그 안의 `species.js?v=`) · `friends.js?v=`,
+- 고친 뒤에는 `index.html` 의 `main.js?v=` · `glass.css?v=` · `.ver`, 그리고 `main.js` 안의 `rules.js?v=` · `art.js?v=` (그 안의 `species.js?v=`) · `friends.js?v=`,
   `friends.js` 안의 `battle.js?v=`, `walk.js?v=` · `items.js?v=` 를 같이 올린다 (`friends.js` · `walk.js` 의 `art.js` · `rules.js` · `items.js` 판 번호는
   `main.js` · `art.js` 와 같게 — 다르면 모듈이 둘이 된다).
 
