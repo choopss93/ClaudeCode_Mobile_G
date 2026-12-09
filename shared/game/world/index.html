@@ -144,7 +144,7 @@
   #mapPanel .legend{display:flex;gap:12px;justify-content:center;margin:8px 0 2px;font-size:12px;color:#7A7490}
   #mapPanel .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:-1px}
   #mapPanel .close{align-self:stretch}
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     #mapPanel .sheet{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center;width:min(560px,100%)}
     #mapCanvas{grid-row:1 / span 3;width:calc(100dvh - 40px)}
     #mapPanel .legend{flex-direction:column;align-items:flex-start;gap:6px}
@@ -212,7 +212,7 @@
     transition:opacity .18s ease;
   }
   #jumpBtn:active{transform:scale(.92)}
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     #jumpBtn{bottom:calc(14px + env(safe-area-inset-bottom, 0px));width:60px;height:60px}
   }
   /* ── 오른쪽 재주 단추 ──
@@ -243,7 +243,7 @@
     #acts button{min-width:68px;min-height:52px}
   }
   /* 낮은 가로 화면 — 넷을 세로로 세우면 위의 단추줄(#hud)까지 올라가 덮는다. 둘씩 두 줄로 */
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     #acts{display:grid;grid-template-columns:auto auto;bottom:calc(84px + env(safe-area-inset-bottom, 0px))}
   }
 
@@ -350,7 +350,7 @@
   #start .card{display:flex;flex-direction:column}
   #start .side,#start .fields{display:contents}
   #start .foot{order:9}
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     #start{padding:10px 16px calc(10px + var(--kb))}
     #start .card{width:min(720px,100%);display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);
       column-gap:20px;align-items:center;padding:14px 18px;border-radius:22px}
@@ -551,7 +551,7 @@
   }
   .panel .said.where{color:#7A7490}
   /* 가로로 눕힌 낮은 화면 — 창을 넓혀 두 칸으로 */
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     .panel .sheet{width:min(760px,100%);padding:10px 16px max(8px, env(safe-area-inset-bottom))}
     #paintPanel .sheet{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:auto auto 1fr;column-gap:16px}
     #paintPanel h2,#paintPanel .hint{grid-column:1}
@@ -633,18 +633,18 @@
 {
   "imports": {
     "three": "./js/vendor/three.module.min.js",
-    "#look": "./js/look.js?v=2026-12-07c",
-    "#world": "./js/world.js?v=2026-12-07c",
-    "#actor": "./js/actor.js?v=2026-12-07c",
-    "#controls": "./js/controls.js?v=2026-12-07c",
-    "#net": "./js/net.js?v=2026-12-07c",
-    "#pets": "./js/pets.js?v=2026-12-07c",
-    "#petcode": "./js/petcode.js?v=2026-12-07c",
-    "#channel": "./js/channel.js?v=2026-12-07c",
-    "#daylight": "./js/daylight.js?v=2026-12-07c",
-    "#mqtt": "./js/mqtt.js?v=2026-12-07c",
-    "#live": "./js/live.js?v=2026-12-07c",
-    "#paint": "./js/paint.js?v=2026-12-07c"
+    "#look": "./js/look.js?v=2026-12-09a",
+    "#world": "./js/world.js?v=2026-12-09a",
+    "#actor": "./js/actor.js?v=2026-12-09a",
+    "#controls": "./js/controls.js?v=2026-12-09a",
+    "#net": "./js/net.js?v=2026-12-09a",
+    "#pets": "./js/pets.js?v=2026-12-09a",
+    "#petcode": "./js/petcode.js?v=2026-12-09a",
+    "#channel": "./js/channel.js?v=2026-12-09a",
+    "#daylight": "./js/daylight.js?v=2026-12-09a",
+    "#mqtt": "./js/mqtt.js?v=2026-12-09a",
+    "#live": "./js/live.js?v=2026-12-09a",
+    "#paint": "./js/paint.js?v=2026-12-09a"
   }
 }
 </script>
@@ -795,7 +795,7 @@
     <button type="submit">정원으로 들어가기</button>
     </div>
     <p class="note foot"><span class="txt">서두를 것도, 지는 것도 없는 곳이에요.</span>
-      <span class="ver">2026-12-07c</span></p>
+      <span class="ver">2026-12-09a</span></p>
   </form>
 </div>
 
@@ -866,6 +866,6 @@
   </div>
 </div>
 
-<script type="module" src="./js/main.js?v=2026-12-07c"></script>
+<script type="module" src="./js/main.js?v=2026-12-09a"></script>
 </body>
 </html>

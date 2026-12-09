@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&display=block&text=%EB%A0%88%EC%9D%B4%EC%A6%88RAISELoading.">
 <link rel="stylesheet" href="../../assets/base.css">
+<script src="../js/kb.js?v=1"></script>
 <style>
   /* 강조색만 덮어쓴다 — 따뜻한 살굿빛 */
   :root{ --accent:#D9663F; --accent-soft:#FBE6DC; --bg:#FFF6EE; --surface:#FFFFFF; --surface-2:#F6EADF; --line:#EADBCD }
@@ -373,42 +374,42 @@
   .wresb{display:flex;gap:8px;margin-top:12px} .wresb .btn{flex:1;margin:0;min-height:46px}
 
   /* 길쭉한 폰 (안드로이드 20:9 · 홈 화면에 둔 아이폰) — 남는 높이를 무대만 갖지 않게, 글씨 · 단추 · 사이를 키운다 */
-  @media (orientation:portrait) and (min-height:720px) and (max-aspect-ratio:10/18){
-    .appbar{height:58px} .brand b{font-size:21px} .logo{width:34px;height:34px;border-radius:10px}
-    .hero h1{font-size:29px} .hero .sub{font-size:14px}
-    #home .top{height:60px} #petName{font-size:23px;line-height:30px} #petForm{font-size:13.5px;line-height:20px} .steps i{width:11px;height:11px}
-    #stage{margin-top:4px} #stage .pet{width:min(84cqw,92cqh);height:min(84cqw,92cqh)}
-    #grow{height:50px;margin-top:14px} #growTxt{font-size:13.5px;line-height:18px} .bar{height:9px}
-    #stats{gap:clamp(8px,1.4dvh,14px) 16px;margin-top:10px} .st{height:clamp(24px,3dvh,30px);font-size:13.5px} .st .bar{height:8px}
-    #acts{gap:10px;margin-top:clamp(12px,2dvh,20px)} #acts button{height:clamp(64px,8.6dvh,86px);border-radius:20px;font-size:13.5px} #acts button span{font-size:26px;line-height:32px}
-    .tabbar{margin-top:14px} .tabbar button{height:clamp(54px,6.6dvh,64px);font-size:12px;gap:4px} .tabbar .ic{width:26px;height:26px}
-    #eggs{margin-top:18px;gap:12px} #startForm .btn,#nameForm .btn,#authBtn{min-height:54px;font-size:16.5px}
-    #nameArt{margin-top:18px} #nameForm{margin-top:16px} #nameForm .field,#authForm .field{min-height:52px}
-    .wgo,.wbtns .btn{min-height:54px}
-    .wring{width:min(96cqw,96cqh);height:min(96cqw,96cqh)} .wpet{width:min(64cqw,62cqh);height:min(64cqw,62cqh)}
-  }
+  /* 길쭉한 폰 — kb.js 가 :root.tall 을 단다 (키보드가 열려도 그대로) */
+    :where(:root.tall) .appbar{height:58px} :where(:root.tall) .brand b{font-size:21px} :where(:root.tall) .logo{width:34px;height:34px;border-radius:10px}
+    :where(:root.tall) .hero h1{font-size:29px} :where(:root.tall) .hero .sub{font-size:14px}
+    :where(:root.tall) #home .top{height:60px} :where(:root.tall) #petName{font-size:23px;line-height:30px} :where(:root.tall) #petForm{font-size:13.5px;line-height:20px} :where(:root.tall) .steps i{width:11px;height:11px}
+    :where(:root.tall) #stage{margin-top:4px} :where(:root.tall) #stage .pet{width:min(84cqw,92cqh);height:min(84cqw,92cqh)}
+    :where(:root.tall) #grow{height:50px;margin-top:14px} :where(:root.tall) #growTxt{font-size:13.5px;line-height:18px} :where(:root.tall) .bar{height:9px}
+    :where(:root.tall) #stats{gap:clamp(8px,1.4dvh,14px) 16px;margin-top:10px} :where(:root.tall) .st{height:clamp(24px,3dvh,30px);font-size:13.5px} :where(:root.tall) .st .bar{height:8px}
+    :where(:root.tall) #acts{gap:10px;margin-top:clamp(12px,2dvh,20px)} :where(:root.tall) #acts button{height:clamp(64px,8.6dvh,86px);border-radius:20px;font-size:13.5px} :where(:root.tall) #acts button span{font-size:26px;line-height:32px}
+    :where(:root.tall) .tabbar{margin-top:14px} :where(:root.tall) .tabbar button{height:clamp(54px,6.6dvh,64px);font-size:12px;gap:4px} :where(:root.tall) .tabbar .ic{width:26px;height:26px}
+    :where(:root.tall) #eggs{margin-top:18px;gap:12px} :where(:root.tall) #startForm .btn,:where(:root.tall) #nameForm .btn,:where(:root.tall) #authBtn{min-height:54px;font-size:16.5px}
+    :where(:root.tall) #nameArt{margin-top:18px} :where(:root.tall) #nameForm{margin-top:16px} :where(:root.tall) #nameForm .field,:where(:root.tall) #authForm .field{min-height:52px}
+    :where(:root.tall) .wgo,:where(:root.tall) .wbtns .btn{min-height:54px}
+    :where(:root.tall) .wring{width:min(96cqw,96cqh);height:min(96cqw,96cqh)} :where(:root.tall) .wpet{width:min(64cqw,62cqh);height:min(64cqw,62cqh)}
+  
   /* 키 낮은 폰 */
   @media (max-height:600px){
-    .appbar{height:46px} .logo.xl{width:44px;height:44px;border-radius:14px;margin-bottom:4px} .heroC h1{font-size:24px} #auth .sub{display:none} .hero h1{font-size:22px} .tabbar{margin-top:6px;padding-top:4px} .tabbar button{height:44px}
-    #authForm{gap:4px;margin-top:6px} #authForm .field{min-height:42px;padding-block:7px} #authBtn{min-height:44px} .tabs button{min-height:36px}
-    .rec{font-size:20px;padding:10px 6px} .sheet .warnTxt{font-size:12px;margin:6px 0} .sform .field{min-height:42px} .sform{gap:6px}
-    #start .sub{display:none}
-    #eggs{margin-top:8px;gap:4px} .slide b{font-size:17px;line-height:22px} .slide small{display:none} .slide svg{width:min(100cqw,calc(100cqh - 30px));height:min(100cqw,calc(100cqh - 30px))} #startForm{margin-top:8px;gap:6px} #startForm .btn{min-height:44px}
-    #naming .sub{display:none} #nameArt{margin-top:6px} #nameForm{margin-top:8px;gap:5px} #nameForm .field{min-height:42px} #nameForm .btn{min-height:44px}
-    #home .top{height:42px} #petName{font-size:17px;line-height:22px}
-    #grow{height:34px;margin-top:6px} #acts{margin-top:8px} #acts button{height:50px} #acts button span{font-size:19px;line-height:22px}
-    .st{height:19px}
-    .bk{height:104px} .bk svg{width:54px;height:54px}
-    .fr{height:46px} .fr .frart,.fr .frart svg{width:38px;height:38px} .ftabs button{min-height:34px} .fradd .field,.fradd .btn,.chatf .field,.chatf .btn{min-height:40px}
-    .facts .btn{min-height:40px} .facts{gap:6px;margin-top:8px} .fp{grid-template-columns:min(28vw,100px) 1fr}
-    .moves button{height:50px} .blog{height:40px;font-size:12px;line-height:17px}
-    .it{height:96px} .it svg{width:52px;height:52px} .coin{height:34px}
-    .wgo,.wbtns .btn{min-height:44px} .wleft{font-size:15px;height:22px;line-height:22px} .wnote{display:none}
-    .wcaught svg{width:72px;height:72px}
+    :where(:root:not(.kb),:root.h600) .appbar{height:46px} :where(:root:not(.kb),:root.h600) .logo.xl{width:44px;height:44px;border-radius:14px;margin-bottom:4px} :where(:root:not(.kb),:root.h600) .heroC h1{font-size:24px} :where(:root:not(.kb),:root.h600) #auth .sub{display:none} :where(:root:not(.kb),:root.h600) .hero h1{font-size:22px} :where(:root:not(.kb),:root.h600) .tabbar{margin-top:6px;padding-top:4px} :where(:root:not(.kb),:root.h600) .tabbar button{height:44px}
+    :where(:root:not(.kb),:root.h600) #authForm{gap:4px;margin-top:6px} :where(:root:not(.kb),:root.h600) #authForm .field{min-height:42px;padding-block:7px} :where(:root:not(.kb),:root.h600) #authBtn{min-height:44px} :where(:root:not(.kb),:root.h600) .tabs button{min-height:36px}
+    :where(:root:not(.kb),:root.h600) .rec{font-size:20px;padding:10px 6px} :where(:root:not(.kb),:root.h600) .sheet .warnTxt{font-size:12px;margin:6px 0} :where(:root:not(.kb),:root.h600) .sform .field{min-height:42px} :where(:root:not(.kb),:root.h600) .sform{gap:6px}
+    :where(:root:not(.kb),:root.h600) #start .sub{display:none}
+    :where(:root:not(.kb),:root.h600) #eggs{margin-top:8px;gap:4px} :where(:root:not(.kb),:root.h600) .slide b{font-size:17px;line-height:22px} :where(:root:not(.kb),:root.h600) .slide small{display:none} :where(:root:not(.kb),:root.h600) .slide svg{width:min(100cqw,calc(100cqh - 30px));height:min(100cqw,calc(100cqh - 30px))} :where(:root:not(.kb),:root.h600) #startForm{margin-top:8px;gap:6px} :where(:root:not(.kb),:root.h600) #startForm .btn{min-height:44px}
+    :where(:root:not(.kb),:root.h600) #naming .sub{display:none} :where(:root:not(.kb),:root.h600) #nameArt{margin-top:6px} :where(:root:not(.kb),:root.h600) #nameForm{margin-top:8px;gap:5px} :where(:root:not(.kb),:root.h600) #nameForm .field{min-height:42px} :where(:root:not(.kb),:root.h600) #nameForm .btn{min-height:44px}
+    :where(:root:not(.kb),:root.h600) #home .top{height:42px} :where(:root:not(.kb),:root.h600) #petName{font-size:17px;line-height:22px}
+    :where(:root:not(.kb),:root.h600) #grow{height:34px;margin-top:6px} :where(:root:not(.kb),:root.h600) #acts{margin-top:8px} :where(:root:not(.kb),:root.h600) #acts button{height:50px} :where(:root:not(.kb),:root.h600) #acts button span{font-size:19px;line-height:22px}
+    :where(:root:not(.kb),:root.h600) .st{height:19px}
+    :where(:root:not(.kb),:root.h600) .bk{height:104px} :where(:root:not(.kb),:root.h600) .bk svg{width:54px;height:54px}
+    :where(:root:not(.kb),:root.h600) .fr{height:46px} :where(:root:not(.kb),:root.h600) .fr .frart,:where(:root:not(.kb),:root.h600) .fr .frart svg{width:38px;height:38px} :where(:root:not(.kb),:root.h600) .ftabs button{min-height:34px} :where(:root:not(.kb),:root.h600) .fradd .field,:where(:root:not(.kb),:root.h600) .fradd .btn,:where(:root:not(.kb),:root.h600) .chatf .field,:where(:root:not(.kb),:root.h600) .chatf .btn{min-height:40px}
+    :where(:root:not(.kb),:root.h600) .facts .btn{min-height:40px} :where(:root:not(.kb),:root.h600) .facts{gap:6px;margin-top:8px} :where(:root:not(.kb),:root.h600) .fp{grid-template-columns:min(28vw,100px) 1fr}
+    :where(:root:not(.kb),:root.h600) .moves button{height:50px} :where(:root:not(.kb),:root.h600) .blog{height:40px;font-size:12px;line-height:17px}
+    :where(:root:not(.kb),:root.h600) .it{height:96px} :where(:root:not(.kb),:root.h600) .it svg{width:52px;height:52px} :where(:root:not(.kb),:root.h600) .coin{height:34px}
+    :where(:root:not(.kb),:root.h600) .wgo,:where(:root:not(.kb),:root.h600) .wbtns .btn{min-height:44px} :where(:root:not(.kb),:root.h600) .wleft{font-size:15px;height:22px;line-height:22px} :where(:root:not(.kb),:root.h600) .wnote{display:none}
+    :where(:root:not(.kb),:root.h600) .wcaught svg{width:72px;height:72px}
   }
   /* 가로로 눕힌 낮은 화면 — 왼쪽 그림, 오른쪽 칸 · 단추 */
-  @media (max-height:660px){ .how{font-size:12px;line-height:1.4} .how li{margin:1px 0} }
-  @media (orientation:landscape) and (max-height:520px){
+  @media (max-height:660px){ :where(:root:not(.kb),:root.h660) .how{font-size:12px;line-height:1.4} :where(:root:not(.kb),:root.h660) .how li{margin:1px 0} }
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     /* base.css 의 가로 그리드(.wrap) 대신 이 페이지는 section 안에서 나눈다 */
     .wrap{max-width:900px;display:flex}
     .how{columns:2;column-gap:20px} .how li{break-inside:avoid}
@@ -504,7 +505,7 @@
   @keyframes spFill{0%{width:12%}30%{width:38%}55%{width:52%}80%{width:84%}100%{width:100%}}
   @keyframes spPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
   @keyframes spFloat{50%{translate:0 -8px}}
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     #splash .sp{padding-bottom:4vh} #splash .ld{margin-bottom:9vh}
   }
   @media (prefers-reduced-motion:reduce){ #splash .tile,#splash .lg,#splash .lg2{animation:none} }
@@ -613,7 +614,7 @@
 <nav class="tabbar"><button type="button" class="on" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg><span>키우기</span></button><button type="button" data-walk="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="8.5" cy="15.5" rx="2.6" ry="3.6"/><ellipse cx="15.5" cy="8.5" rx="2.6" ry="3.6"/><path d="M7.2 21h2.6M14.2 14h2.6"/></svg><span>산책</span><i class="frBadge wkBadge" hidden>!</i></button><button type="button" data-open="book"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5Z"/></svg><span>도감</span></button><button type="button" data-fr="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M15.5 5.4a3.2 3.2 0 0 1 0 6.2M17.6 14.7c1.9.6 3.1 2.2 3.4 4.8"/></svg><span>친구</span><i class="frBadge" hidden></i></button><button type="button" data-open="opt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg><span>설정</span></button></nav>
   </section>
 
-  <p class="ver">레이즈 · 판 16</p>
+  <p class="ver">레이즈 · 판 17</p>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -671,6 +672,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=14"></script>
+<script type="module" src="js/main.js?v=15"></script>
 </body>
 </html>

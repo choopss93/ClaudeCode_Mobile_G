@@ -42,6 +42,8 @@ html,body{margin:0;padding:0}
    스크롤은 사용자가 따로 허락한 창 안에서만 (.sheet .body.scroll). */
 html{height:100%;overflow:hidden;-webkit-text-size-adjust:100%}
 body{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none}
+/* 안드로이드 키보드 — 키보드 열기 전 높이로 붙들고, 칸이 가리면 shared/js/kb.js 가 body 를 위로 민다 */
+html.kb body{bottom:auto;height:var(--fullh,100%)}
 body{
   background:var(--bg);
   color:var(--ink);
@@ -147,17 +149,17 @@ code{
 
 /* 키가 낮은 폰(주소창이 큰 SE 등) — 머리글을 줄여 본문 자리를 낸다 */
 @media (max-height:600px){
-  .wrap > header{padding-block:12px 10px}
-  .wrap > header .back{margin-bottom:6px}
-  .wrap > header .eyebrow{display:none}
+  :where(:root:not(.kb),:root.h600) .wrap > header{padding-block:12px 10px}
+  :where(:root:not(.kb),:root.h600) .wrap > header .back{margin-bottom:6px}
+  :where(:root:not(.kb),:root.h600) .wrap > header .eyebrow{display:none}
 }
 /* 가로로 눕힌 낮은 화면 — 머리글은 왼쪽, 본문은 오른쪽. 그래도 스크롤은 없다 */
 @media (max-height:520px) and (min-width:560px){
-  .wrap{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);
+  :where(:root:not(.kb),:root.h520) .wrap{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);
     grid-template-rows:minmax(0,1fr) auto;column-gap:20px}
-  .wrap > header{grid-column:1;grid-row:1;border-bottom:0;align-self:start}
-  .wrap > main,.wrap > .fill,.wrap > .spaces{grid-column:2;grid-row:1 / span 2;margin-top:12px;margin-bottom:0}
-  .wrap > footer{grid-column:1;grid-row:2;border-top:0;margin-top:0}
+  :where(:root:not(.kb),:root.h520) .wrap > header{grid-column:1;grid-row:1;border-bottom:0;align-self:start}
+  :where(:root:not(.kb),:root.h520) .wrap > main,:where(:root:not(.kb),:root.h520) .wrap > .fill,:where(:root:not(.kb),:root.h520) .wrap > .spaces{grid-column:2;grid-row:1 / span 2;margin-top:12px;margin-bottom:0}
+  :where(:root:not(.kb),:root.h520) .wrap > footer{grid-column:1;grid-row:2;border-top:0;margin-top:0}
 }
 
 /* ─────────── 원자: 네 공간이 함께 쓰는 기본 조각 ─────────── */
@@ -248,7 +250,7 @@ kbd{
 .sheet .btns{display:flex;gap:8px;margin-top:12px;flex:none}
 .sheet .btns .btn{flex:1;min-height:46px;font-size:15px}
 /* 가로로 눕힌 낮은 화면 — 창을 넓고 높게, 머리와 단추를 얇게 */
-@media (orientation:landscape) and (max-height:520px){
+@media (min-aspect-ratio:3/2) and (max-height:520px){
   .sheet .card2{max-height:96dvh;max-width:680px;padding-top:6px}
   .sheet .grip{display:none}
   .sheet h2{font-size:16px}

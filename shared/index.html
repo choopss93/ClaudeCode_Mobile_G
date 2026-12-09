@@ -21,6 +21,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="../assets/base.css">
+<script src="js/kb.js?v=1"></script>
 <style>
   /* 공용 공간의 강조색 — 이 화면은 늘 검정 바탕 (Memory Poker 와 같은 결) */
   :root{ --accent:#8A5A24; --accent-soft:#F2E8DA }
@@ -213,8 +214,8 @@
   .stats div{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:58px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
   .stats b{font-size:20px;font-variant-numeric:tabular-nums;line-height:1.15}
   .stats span{font-size:11px;color:var(--muted);font-weight:600;white-space:nowrap}
-  @media (max-height:600px){ .dash .tiles button{min-height:60px} .dash .tiles button b{font-size:22px} .stats div{min-height:50px} }
-  @media (orientation:landscape) and (max-height:520px){
+  @media (max-height:600px){ :where(:root:not(.kb),:root.h600) .dash .tiles button{min-height:60px} :where(:root:not(.kb),:root.h600) .dash .tiles button b{font-size:22px} :where(:root:not(.kb),:root.h600) .stats div{min-height:50px} }
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     .dash{display:grid;grid-template-columns:1fr 1.25fr;grid-template-rows:auto auto 1fr;column-gap:12px;row-gap:6px}
     .dash .tiles{grid-row:1 / -1;grid-template-columns:1fr;gap:5px}
     .dash .tiles button{min-height:0;flex-direction:row;gap:10px} .dash .tiles button b{font-size:20px}
@@ -250,7 +251,7 @@
   .onl .none{display:flex;align-items:center;justify-content:center;color:var(--muted);background:none;border-style:dashed}
   .pager{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;font-size:12.5px;color:var(--muted)}
   .pager button{min-height:36px;min-width:44px}
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     .onl{display:grid;grid-template-columns:1fr 1fr;gap:5px;align-content:start}
     .tiles button{min-height:70px} .tiles button b{font-size:24px}
   }
@@ -276,7 +277,7 @@
 
   /* 가로로 눕힌 낮은 화면 — 두 칸으로 나눈다. 왼쪽은 그림 · 제목, 오른쪽은 칸 · 단추.
      그래도 스크롤은 없다. 오른쪽 것들은 차례대로 줄을 선다 */
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     .app{max-width:880px}
     .screen:not(#intro){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);column-gap:18px;row-gap:8px;align-content:center}
     .screen:where(:not(#intro)) > *{grid-column:2;min-width:0}   /* :where — 아래 자리 정하기가 이기게 */
@@ -322,8 +323,8 @@
   }
 
   @media (max-height:600px){
-    .brand h1{font-size:28px} .brand p{font-size:12.5px}
-    .menu a{min-height:64px;padding:10px 14px} .menu .ic{width:40px;height:40px}
+    :where(:root:not(.kb),:root.h600) .brand h1{font-size:28px} :where(:root:not(.kb),:root.h600) .brand p{font-size:12.5px}
+    :where(:root:not(.kb),:root.h600) .menu a{min-height:64px;padding:10px 14px} :where(:root:not(.kb),:root.h600) .menu .ic{width:40px;height:40px}
   }
 </style>
 <script type="importmap">
@@ -567,6 +568,6 @@
     <div class="btns" id="myBtns"></div>
   </div>
 </div>
-<script type="module" src="js/studio.js?v=s59"></script>
+<script type="module" src="js/studio.js?v=s60"></script>
 </body>
 </html>

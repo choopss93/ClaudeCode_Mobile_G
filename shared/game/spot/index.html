@@ -23,6 +23,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="../../../assets/base.css">
+<script src="../../js/kb.js?v=1"></script>
 <style>
   /* 공용 공간의 강조색 — Memory Poker 와 같은 금빛, 늘 검정 바탕 */
   :root{ --accent:#8A5A24; --accent-soft:#F2E8DA }
@@ -61,14 +62,14 @@
   .rules li{margin:2px 0} .rules b{color:var(--ink)}
   #howBtn{margin-top:auto;margin-bottom:4px;flex:none;width:100%;min-height:46px;font-size:15px}
   #lobby h1 .sp{background:linear-gradient(100deg,#FFE9B8,#DCA94E 50%,#F0A080);-webkit-background-clip:text;background-clip:text;color:transparent}
-  @media (max-height:700px){ #lobby .panel{gap:7px} #lobby .or{display:none} }
-  @media (max-height:640px){ #lobby .sub{display:none} #lobby .panel{margin-top:10px} .rules{font-size:11.5px;margin-top:8px} }
+  @media (max-height:700px){ :where(:root:not(.kb),:root.h700) #lobby .panel{gap:7px} :where(:root:not(.kb),:root.h700) #lobby .or{display:none} }
+  @media (max-height:640px){ :where(:root:not(.kb),:root.h640) #lobby .sub{display:none} :where(:root:not(.kb),:root.h640) #lobby .panel{margin-top:10px} :where(:root:not(.kb),:root.h640) .rules{font-size:11.5px;margin-top:8px} }
   @media (max-height:600px){
-    #lobby header{padding-block:8px 8px} #lobby .back{margin-bottom:4px} #lobby h1{font-size:22px}
-    #lobby .panel{margin-top:8px;padding:12px 12px;gap:7px} #lobby .btn,#howBtn{min-height:42px}
-    #lobby .field{min-height:42px;padding-block:7px} #lobbyMsg{min-height:0} .rules{margin-top:6px;line-height:1.4}
+    :where(:root:not(.kb),:root.h600) #lobby header{padding-block:8px 8px} :where(:root:not(.kb),:root.h600) #lobby .back{margin-bottom:4px} :where(:root:not(.kb),:root.h600) #lobby h1{font-size:22px}
+    :where(:root:not(.kb),:root.h600) #lobby .panel{margin-top:8px;padding:12px 12px;gap:7px} :where(:root:not(.kb),:root.h600) #lobby .btn,:where(:root:not(.kb),:root.h600) #howBtn{min-height:42px}
+    :where(:root:not(.kb),:root.h600) #lobby .field{min-height:42px;padding-block:7px} :where(:root:not(.kb),:root.h600) #lobbyMsg{min-height:0} :where(:root:not(.kb),:root.h600) .rules{margin-top:6px;line-height:1.4}
   }
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     #lobby{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:auto 1fr auto;column-gap:18px;padding-top:env(safe-area-inset-top)}
     #lobby header{grid-column:1;border:0;padding-bottom:0}
     #lobby .rules{grid-column:1;grid-row:2;margin-top:4px}
@@ -145,11 +146,11 @@
     border:1px dashed var(--line);border-radius:999px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 12px}
   .actions .wait b{color:var(--ink);font-variant-numeric:tabular-nums}
   @media (max-height:600px){
-    #room{gap:6px}
-    .setup{gap:8px;padding:10px} .seg button{min-height:34px;line-height:34px;font-size:13px}
-    .pcard{padding:6px;gap:4px} .ptop{height:22px}
+    :where(:root:not(.kb),:root.h600) #room{gap:6px}
+    :where(:root:not(.kb),:root.h600) .setup{gap:8px;padding:10px} :where(:root:not(.kb),:root.h600) .seg button{min-height:34px;line-height:34px;font-size:13px}
+    :where(:root:not(.kb),:root.h600) .pcard{padding:6px;gap:4px} :where(:root:not(.kb),:root.h600) .ptop{height:22px}
   }
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     .wrap{max-width:none}
     #room{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr auto;column-gap:16px;row-gap:6px}
     #room > .top{grid-column:1 / -1}
@@ -169,10 +170,10 @@
   #rank .tk{font-size:11.5px;color:var(--muted);white-space:nowrap}
   #rank .sc{font-weight:700;font-variant-numeric:tabular-nums;font-size:16px;width:2.4em;text-align:right}
   #rank.tight li{padding:4px 10px} #rank.tight{gap:3px}
-  @media (orientation:landscape) and (max-height:520px){ #rank{display:grid;grid-template-columns:1fr 1fr;gap:5px} #rank li{padding:5px 10px} }
+  @media (min-aspect-ratio:3/2) and (max-height:520px){ #rank{display:grid;grid-template-columns:1fr 1fr;gap:5px} #rank li{padding:5px 10px} }
   .how{margin:0;padding-left:18px;font-size:13px;line-height:1.55;color:var(--muted)}
   .how li{margin:3px 0} .how b{color:var(--ink)}
-  @media (max-height:600px){ .how{font-size:11px;line-height:1.34} .how li{margin:1px 0} }
+  @media (max-height:600px){ :where(:root:not(.kb),:root.h600) .how{font-size:11px;line-height:1.34} :where(:root:not(.kb),:root.h600) .how li{margin:1px 0} }
   #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 56px);transform:translateX(-50%);z-index:20;background:#fff;color:#111;
     border-radius:999px;padding:8px 16px;font-size:13.5px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.5);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 </style>
@@ -220,7 +221,7 @@
     <div class="actions" id="actions"></div>
   </section>
 
-  <p class="ver">판 5</p>
+  <p class="ver">판 6</p>
 </div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="card2">
@@ -232,6 +233,6 @@
   </div>
 </div>
 <div id="toast" hidden></div>
-<script type="module" src="js/main.js?v=5"></script>
+<script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

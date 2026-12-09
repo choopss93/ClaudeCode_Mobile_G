@@ -23,6 +23,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="../../../assets/base.css">
+<script src="../../js/kb.js?v=1"></script>
 <style>
   /* 공용 공간의 강조색 — Memory Poker 와 같은 금빛, 늘 검정 바탕 */
   :root{ --accent:#8A5A24; --accent-soft:#F2E8DA }
@@ -65,26 +66,26 @@
   .rules b{color:var(--ink)}
   #howBtn{margin-top:auto;margin-bottom:4px;flex:none;width:100%;min-height:46px;font-size:15px}
   @media (max-height:700px){
-    #lobby .panel{gap:7px}
-    #lobby .or{display:none}
+    :where(:root:not(.kb),:root.h700) #lobby .panel{gap:7px}
+    :where(:root:not(.kb),:root.h700) #lobby .or{display:none}
   }
   @media (max-height:640px){
-    #lobby .sub{display:none}
-    #lobby .panel{margin-top:10px}
-    .rules{font-size:11.5px;margin-top:8px}
+    :where(:root:not(.kb),:root.h640) #lobby .sub{display:none}
+    :where(:root:not(.kb),:root.h640) #lobby .panel{margin-top:10px}
+    :where(:root:not(.kb),:root.h640) .rules{font-size:11.5px;margin-top:8px}
   }
   @media (max-height:600px){
-    #lobby header{padding-block:8px 8px}
-    #lobby .back{margin-bottom:4px}
-    #lobby h1{font-size:22px}
-    #lobby .panel{margin-top:8px;padding:12px 12px;gap:7px}
-    #lobby .or{display:none}
-    #lobby .btn,#howBtn{min-height:42px}
-    #lobby .field{min-height:42px;padding-block:7px}
-    #lobbyMsg{min-height:0}
-    .rules{margin-top:6px;line-height:1.4}
+    :where(:root:not(.kb),:root.h600) #lobby header{padding-block:8px 8px}
+    :where(:root:not(.kb),:root.h600) #lobby .back{margin-bottom:4px}
+    :where(:root:not(.kb),:root.h600) #lobby h1{font-size:22px}
+    :where(:root:not(.kb),:root.h600) #lobby .panel{margin-top:8px;padding:12px 12px;gap:7px}
+    :where(:root:not(.kb),:root.h600) #lobby .or{display:none}
+    :where(:root:not(.kb),:root.h600) #lobby .btn,:where(:root:not(.kb),:root.h600) #howBtn{min-height:42px}
+    :where(:root:not(.kb),:root.h600) #lobby .field{min-height:42px;padding-block:7px}
+    :where(:root:not(.kb),:root.h600) #lobbyMsg{min-height:0}
+    :where(:root:not(.kb),:root.h600) .rules{margin-top:6px;line-height:1.4}
   }
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     #lobby{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);grid-template-rows:auto 1fr auto;column-gap:18px;padding-top:env(safe-area-inset-top)}
     #lobby header{grid-column:1;border:0;padding-bottom:0}
     #lobby .rules{grid-column:1;grid-row:2;margin-top:4px}
@@ -198,13 +199,13 @@
 
   /* 키 낮은 폰 — 손 칸을 조금 얇게 */
   @media (max-height:600px){
-    #room{gap:6px}
-    .row7 button{height:40px;font-size:16px}
-    #chips button{height:34px}
-    #chips button i{width:20px;height:20px}
+    :where(:root:not(.kb),:root.h600) #room{gap:6px}
+    :where(:root:not(.kb),:root.h600) .row7 button{height:40px;font-size:16px}
+    :where(:root:not(.kb),:root.h600) #chips button{height:34px}
+    :where(:root:not(.kb),:root.h600) #chips button i{width:20px;height:20px}
   }
   /* 가로로 눕힌 낮은 화면 — 판은 왼쪽, 자리 · 손 · 단추는 오른쪽 */
-  @media (orientation:landscape) and (max-height:520px){
+  @media (min-aspect-ratio:3/2) and (max-height:520px){
     .wrap{max-width:none}
     #room{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto 1fr auto;column-gap:16px;row-gap:6px}
     #room > .top{grid-column:1 / -1}
@@ -233,7 +234,7 @@
   #picks .zn{font-size:12px;color:var(--muted);white-space:nowrap}
   #picks .st{font-size:12px;text-align:right;white-space:nowrap;font-weight:600}
   #picks.tight{gap:3px} #picks.tight li{padding:2px 10px} #picks.tight .bx{width:30px;height:30px;font-size:17px}
-  @media (orientation:landscape) and (max-height:520px){ #picks{display:grid;grid-template-columns:1fr 1fr;gap:4px} #picks .bx{width:28px;height:28px;font-size:16px} #picks li{padding:2px 8px} }
+  @media (min-aspect-ratio:3/2) and (max-height:520px){ #picks{display:grid;grid-template-columns:1fr 1fr;gap:4px} #picks .bx{width:28px;height:28px;font-size:16px} #picks li{padding:2px 8px} }
   #rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
   #rank li{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;gap:8px;align-items:center;background:var(--surface-2);
     border:1px solid var(--line);border-radius:10px;padding:7px 10px;min-height:0}
@@ -244,14 +245,14 @@
   #rank .sc{font-weight:700;font-variant-numeric:tabular-nums;font-size:16px;width:2.6em;text-align:right}
   #rank.tight li{padding:4px 10px} #rank.tight{gap:3px}
   /* 가로 화면 — 여덟 줄이면 넘치므로 두 칸으로 */
-  @media (orientation:landscape) and (max-height:520px){ #rank{display:grid;grid-template-columns:1fr 1fr;gap:5px} #rank li{padding:5px 10px} }
+  @media (min-aspect-ratio:3/2) and (max-height:520px){ #rank{display:grid;grid-template-columns:1fr 1fr;gap:5px} #rank li{padding:5px 10px} }
   .order{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .order li{display:flex;align-items:center;gap:8px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:7px 10px;min-width:0}
   .order .card{flex:none;width:28px;height:36px;border-radius:5px;background:#FFFDF8;color:#24221F;font-weight:700;display:flex;align-items:center;justify-content:center}
   .order .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
   .how{margin:0;padding-left:18px;font-size:13px;line-height:1.55;color:var(--muted)}
   .how li{margin:3px 0} .how b{color:var(--ink)}
-  @media (max-height:600px){ .how{font-size:12px;line-height:1.45} }
+  @media (max-height:600px){ :where(:root:not(.kb),:root.h600) .how{font-size:12px;line-height:1.45} }
 
   #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 56px);transform:translateX(-50%);z-index:20;background:#fff;color:#111;
     border-radius:999px;padding:8px 16px;font-size:13.5px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.5);white-space:nowrap}
@@ -318,7 +319,7 @@
     <div class="actions" id="actions"></div>
   </section>
 
-  <p class="ver">판 16</p>
+  <p class="ver">판 17</p>
 </div>
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
   <div class="card2">
@@ -330,6 +331,6 @@
   </div>
 </div>
 <div id="toast" hidden></div>
-<script type="module" src="js/main.js?v=16"></script>
+<script type="module" src="js/main.js?v=17"></script>
 </body>
 </html>
