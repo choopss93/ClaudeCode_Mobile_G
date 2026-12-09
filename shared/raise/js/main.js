@@ -7,7 +7,7 @@
  * 시간은 서버 시계(serverNow) — 폰 시계를 돌려 빨리 키울 수 없게.
  */
 import { TYPES, FORMS, FINAL, NEED, STATS, SPECIES_N, speciesOf, typeOf, newPet, advance, act, etaOf, rateOf, avgOf, traitOf, cleanPet } from './rules.js?v=4';
-import { draw, drawForm, drawEgg, svg } from './art.js?v=6';
+import { draw, drawForm, drawEgg, svg, pixelMode, setPixel } from './art.js?v=7';
 import { serverNow, syncClock } from '../../js/clock.js';
 import { initFriends } from './friends.js?v=3';
 import { initWalk } from './walk.js?v=2';
@@ -490,6 +490,9 @@ sheet.addEventListener('click', async e => {
     }
     forget(); closeSheetNow(); show(); authMsg(d === 'logoutAll' ? '모든 기기에서 로그아웃했어요' : '로그아웃했어요');
   }
+  else if (d === 'px'){
+    setPixel(b.dataset.v === '1'); lastArt = ''; if (pet) paintHome(); drawSheet();
+  }
   else if (d === 'rename'){
     const v = $('#renameIn').value.trim().slice(0, 10);
     if (v && pet){ pet.name = v; save(); paintHome(); }
@@ -604,6 +607,7 @@ function drawSheet(refit = false){
     Sub.textContent = pet ? `${pet.name} · ${dateOf(pet.born)}에 받은 알` : '';
     B.innerHTML = (pet ? `<div class="stack"><label for="renameIn" style="font-size:12px;color:var(--muted);font-weight:600">이름 바꾸기</label>
       <input id="renameIn" class="field" maxlength="10" value="${esc(pet.name)}"></div>` : '') +
+      `<div class="optlbl">그림체</div><div class="tabs pxtabs" role="tablist"><button type="button" role="tab" data-do="px" data-v="1" aria-selected="${pixelMode()}">👾 픽셀</button><button type="button" role="tab" data-do="px" data-v="0" aria-selected="${!pixelMode()}">✨ 매끈하게</button></div>` +
       `<div class="optrow"><button class="btn" data-open="how" type="button">ⓘ 안내</button><button class="btn" data-open="account" type="button">👤 계정</button></div>`;
     F.innerHTML = `<button class="btn" data-do="release" type="button">새 알 받기…</button><button class="btn primary" data-do="rename" type="button">저장</button>`;
   } else if (sheetFor === 'recovery'){

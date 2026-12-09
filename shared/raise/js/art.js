@@ -430,4 +430,69 @@ function polish(inner){
     `</filter></defs>`;
   return defs + sh.join('') + `<g filter="url(#${id})">${inner}</g>`;
 }
-export const svg = (inner, cls = '') => `<svg class="${cls}" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${polish(inner)}</svg>`;
+/*
+ * 픽셀 그림 (사용자 요청 — "캐릭터는 픽셀화") — 다 지은 그림을 작은 캔버스(PX × PX)에 한 번 그려
+ * 칸마다 색을 몇 단계로 묶고(posterize) · 반투명 가장자리를 칼같이 자르고 · 바깥에 짙은 테두리 한 칸을 두른 뒤,
+ * 그 그림을 같은 200 × 200 자리에 `image-rendering:pixelated` 로 키워 보인다. 그래서 크기 · 자리 · 움직임은 예전과 같다.
+ * 그림을 그리는 일은 기다려야(Image) 하므로, 처음 보는 그림은 투명하게 두었다가 다 되면 그 자리에 끼운다 (`data-px`).
+ * 같은 그림은 기억해 둔다 (`PXC`). 설정에서 끌 수 있다 (`raise.px` = '0' 이면 매끈한 그림).
+ */
+const PX = 52;
+let pixelOn = true;
+try { pixelOn = localStorage.getItem('raise.px') !== '0'; } catch {}
+export const pixelMode = () => pixelOn;
+export function setPixel(on){ pixelOn = !!on; try { localStorage.setItem('raise.px', on ? '1' : '0'); } catch {} }
+const PXC = new Map();
+const hashOf = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36) + t.length.toString(36); };
+const imgTag = url => `<image href="${url}" x="0" y="0" width="200" height="200" preserveAspectRatio="none" style="image-rendering:crisp-edges;image-rendering:pixelated"/>`;
+function pixelate(full, key){
+  const im = new Image();
+  im.onload = () => {
+    let url = 'x';
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = PX;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingEnabled = true; g.drawImage(im, 0, 0, PX, PX);
+      const d = g.getImageData(0, 0, PX, PX), a = d.data, solid = new Uint8Array(PX * PX);
+      const q = v => Math.min(255, Math.round(v / 24) * 24 + 8);
+      for (let i = 0; i < PX * PX; i++){
+        const k = i * 4, al = a[k + 3];
+        if (al >= 140){ solid[i] = 1; const f = 255 / al; a[k] = q(a[k] * f); a[k + 1] = q(a[k + 1] * f); a[k + 2] = q(a[k + 2] * f); a[k + 3] = 255; }
+        else if (al >= 14){ const f = 255 / al; a[k] = q(a[k] * f); a[k + 1] = q(a[k + 1] * f); a[k + 2] = q(a[k + 2] * f); a[k + 3] = al < 50 ? 40 : al < 95 ? 80 : 120; } // 그림자 · 빛무리는 제 색 그대로 투명도만 세 단계
+        else a[k + 3] = 0;
+      }
+      // 바깥 테두리 — 몸에 닿은 빈칸을 그 옆 색을 짙게 한 색으로
+      const src = new Uint8ClampedArray(a);
+      for (let y = 0; y < PX; y++) for (let x = 0; x < PX; x++){
+        const i = y * PX + x; if (solid[i]) continue;
+        let n = -1;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){ const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < PX && Y < PX && solid[Y * PX + X]){ n = Y * PX + X; break; } }
+        if (n < 0) continue;
+        const k = i * 4, m = n * 4;
+        a[k] = src[m] * 0.38 + 22; a[k + 1] = src[m + 1] * 0.32 + 14; a[k + 2] = src[m + 2] * 0.4 + 40; a[k + 3] = 255;
+      }
+      g.putImageData(d, 0, 0); url = c.toDataURL('image/png');
+    } catch {}
+    done(key, url);
+  };
+  im.onerror = () => done(key, 'x');
+  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(full);
+}
+function done(key, url){
+  if (PXC.size > 600) PXC.clear();
+  PXC.set(key, url);
+  for (const el of document.querySelectorAll(`svg[data-px="${key}"]`)){
+    if (url !== 'x') el.innerHTML = imgTag(url);
+    el.removeAttribute('data-px'); el.style.opacity = '';
+  }
+}
+export const svg = (inner, cls = '') => {
+  const head = `<svg class="${cls}" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"`;
+  if (!pixelOn || typeof document === 'undefined') return `${head}>${polish(inner)}</svg>`;
+  const key = hashOf(inner), got = PXC.get(key);
+  if (got && got !== 'x' && got !== 'w') return `${head}>${imgTag(got)}</svg>`;
+  const body = polish(inner);
+  if (got === 'x') return `${head}>${body}</svg>`;
+  if (!got){ PXC.set(key, 'w'); pixelate(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="${PX * 4}" height="${PX * 4}">${body}</svg>`, key); }
+  return `${head} data-px="${key}" style="opacity:0">${body}</svg>`;
+};

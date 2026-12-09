@@ -233,6 +233,7 @@
   .frnone{margin:10px 4px;font-size:13px;color:var(--muted);line-height:1.5}
   .optrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
   .optrow .btn{min-height:44px}
+  .optlbl{font-size:12px;color:var(--muted);font-weight:600;margin:12px 0 4px} .pxtabs{display:grid;grid-template-columns:1fr 1fr} .pxtabs button{min-height:40px}
   /* 친구 아이 */
   .fp{display:grid;grid-template-columns:min(34vw,128px) 1fr;gap:12px;align-items:center}
   .fpart svg{width:100%;height:auto;display:block}
@@ -412,6 +413,7 @@
     .wrap{max-width:900px;display:flex}
     .how{columns:2;column-gap:20px} .how li{break-inside:avoid}
     .appbar{height:44px} .tabbar{margin-top:4px;padding-block:2px} .tabbar button{height:40px;flex-direction:row;gap:6px;font-size:12px} .tabbar .ic{width:20px;height:20px}
+    .optlbl{margin:4px 0 2px} .pxtabs button{min-height:32px} .optrow{margin-top:6px} .optrow .btn{min-height:38px}
     .hero h1{font-size:21px} .logo.xl{display:none} .heroC{align-items:flex-start;text-align:left} .heroC h1{font-size:24px}
     #auth{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;column-gap:18px}
     #auth .appbar{grid-column:1;grid-row:1}
@@ -611,7 +613,7 @@
 <nav class="tabbar"><button type="button" class="on" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg><span>키우기</span></button><button type="button" data-walk="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="8.5" cy="15.5" rx="2.6" ry="3.6"/><ellipse cx="15.5" cy="8.5" rx="2.6" ry="3.6"/><path d="M7.2 21h2.6M14.2 14h2.6"/></svg><span>산책</span><i class="frBadge wkBadge" hidden>!</i></button><button type="button" data-open="book"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5Z"/></svg><span>도감</span></button><button type="button" data-fr="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M15.5 5.4a3.2 3.2 0 0 1 0 6.2M17.6 14.7c1.9.6 3.1 2.2 3.4 4.8"/></svg><span>친구</span><i class="frBadge" hidden></i></button><button type="button" data-open="opt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg><span>설정</span></button></nav>
   </section>
 
-  <p class="ver">레이즈 · 판 15</p>
+  <p class="ver">레이즈 · 판 16</p>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -669,6 +671,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=13"></script>
+<script type="module" src="js/main.js?v=14"></script>
 </body>
 </html>
