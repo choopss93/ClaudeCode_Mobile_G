@@ -349,6 +349,10 @@
   .wgps{margin:8px 0 6px;height:18px;line-height:18px;font-size:12.5px;text-align:center;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .wgps.on{color:#2E9E5A} .wgps.bad{color:#E5484D}
   .wgo{min-height:50px;font-size:16px}
+  .wsteps{position:absolute;left:50%;bottom:2%;transform:translateX(-50%);padding:3px 11px;border-radius:99px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.9);box-shadow:0 6px 14px -8px rgba(52,36,110,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap;pointer-events:none}
+  .wsteps:empty{display:none}
+  .wpet.hop svg{animation:hop .24s ease-out}
+  @keyframes hop{40%{transform:translateY(-9%) scaleY(1.04)}}
   .wnote{margin:6px 0 0;font-size:11px;line-height:15px;color:var(--faint);text-align:center;height:30px;overflow:hidden}
   .wfoeBox{flex:1;min-height:0;width:100%;container-type:size;display:grid;place-items:center;position:relative}
   .wfoe{width:min(70cqw,78cqh);height:min(70cqw,78cqh);grid-area:1/1}
@@ -614,7 +618,7 @@
 <nav class="tabbar"><button type="button" class="on" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg><span>키우기</span></button><button type="button" data-walk="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="8.5" cy="15.5" rx="2.6" ry="3.6"/><ellipse cx="15.5" cy="8.5" rx="2.6" ry="3.6"/><path d="M7.2 21h2.6M14.2 14h2.6"/></svg><span>산책</span><i class="frBadge wkBadge" hidden>!</i></button><button type="button" data-open="book"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5Z"/></svg><span>도감</span></button><button type="button" data-fr="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M15.5 5.4a3.2 3.2 0 0 1 0 6.2M17.6 14.7c1.9.6 3.1 2.2 3.4 4.8"/></svg><span>친구</span><i class="frBadge" hidden></i></button><button type="button" data-open="opt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg><span>설정</span></button></nav>
   </section>
 
-  <p class="ver">레이즈 · 판 17</p>
+  <p class="ver">레이즈 · 판 18</p>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -649,13 +653,13 @@
   <div class="bwrap wwrap">
     <nav class="appbar"><button class="icb" type="button" data-w="back" aria-label="돌아가기"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="barT">🐾 산책</b><span class="spacer"></span><button class="coin" type="button" data-w="store" aria-label="스토어 · 메타코인"><i aria-hidden="true">🪙</i><span class="coinN">–</span></button></nav>
     <div class="wpane" id="wWalk">
-      <div class="wrad"><svg class="wring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" class="wbg"/><circle id="wRing" cx="50" cy="50" r="48" class="wfg"/></svg><div class="wpet" id="wPet"></div></div>
+      <div class="wrad"><svg class="wring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" class="wbg"/><circle id="wRing" cx="50" cy="50" r="48" class="wfg"/></svg><div class="wpet" id="wPet"></div><span class="wsteps" id="wSteps" aria-live="polite"></span></div>
       <p class="wleft" id="wLeft"></p>
       <p class="wday" id="wDay"></p>
       <div class="wside">
         <p class="wgps" id="wGps"></p>
         <button class="btn primary wgo" id="wGo" type="button" data-w="go">▶ 산책 시작</button>
-        <p class="wnote">걷거나 차로 다닌 만큼 친밀도가 올라요 · 화면을 켜 둔 동안만 세져요 · 위치는 마지막 한 곳만 암호화해 두고 멈추면 지워요</p>
+        <p class="wnote">걷거나 차로 다니거나 📳 폰을 흔든 만큼 친밀도가 올라요 · 화면을 켜 둔 동안만 세져요 · 위치는 마지막 한 곳만 암호화해 두고 멈추면 지워요</p>
       </div>
     </div>
     <div class="wpane" id="wEnc" hidden>
@@ -672,6 +676,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=15"></script>
+<script type="module" src="js/main.js?v=16"></script>
 </body>
 </html>

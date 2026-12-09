@@ -6,6 +6,9 @@
  * 걸음 — `watchPosition` 의 자리를 4초마다 서버로 보낸다. 거리는 서버가 잰다 (정확도 50m 넘게 흐리면 · 초속 7m 넘게 빠르면 ·
  * 400m 넘게 건너뛰면 세지 않는다). 90~200m 마다 야생 아이를 만난다. 위치는 마지막 한 곳만 암호화해 두고, 멈추면 지운다.
  * 폰 웹은 화면이 꺼지면 위치를 받지 못한다 — 걷는 동안 화면을 켜 두게(`wakeLock`) 한다.
+ * 흔들어 걷기 (사용자 요청 — '핸드폰을 흔들면 걷게') — 산책 중에 폰을 흔들면 한 번에 한 걸음(0.7m). `devicemotion` 의 흔들림이
+ * 크게 솟을 때마다 센다 (0.28초에 한 번까지). 모아서 4초마다 `walk-steps {n}` 로 보내고, 1초 3.5걸음까지 · GPS 가 막 센 동안은
+ * 서버가 세지 않는다. 아이폰은 '산책 시작' 을 누를 때 동작 권한을 묻는다. GPS 를 못 써도 흔들어 걸을 수 있다.
  * 잡기 — 줄어드는 고리가 가운데 고리와 겹칠 때 던진다. 얼마나 맞았는지(q, 0~1)만 보내고 잡혔는지는 서버가 굴린다.
  */
 import { drawForm, svg } from './art.js?v=7';
@@ -17,6 +20,7 @@ export function initWalk(X){
   const { $, esc, api } = X;
   const W = $('#walk');
   let open = false, watchId = null, lastSent = 0, sending = false, gps = '', lock = null;
+  let on = false, motion = false, steps = 0, stepSum = 0, stepT = 0, stepTimer = 0, base = 9.8, armed = true, hopT = 0;
   let enc = null, phase = 'walk', res = null, throwing = false, ringT0 = 0, raf = 0;
   let stTab = 'wear', stTo = '', stSel = '', stPage = 0, stPer = 6, stSz = '', msg = '', gfSeen = '';
   const land = () => innerWidth > innerHeight && innerHeight < 520;
@@ -50,23 +54,80 @@ export function initWalk(X){
     X.lookChanged();
   }
   function startGps(){
-    if (watchId != null) return;
-    if (!navigator.geolocation){ gps = '이 기기에서는 위치를 쓸 수 없어요'; return paintWalk(); }
-    gps = '위치를 찾는 중…';
-    watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
+    if (on) return;
+    on = true; stepSum = 0;
+    startMotion();
     keepAwake();
+    if (!navigator.geolocation){ gps = '위치를 못 써요 · 폰을 흔들면 걸어요'; return paintWalk(); }
+    gps = '위치를 찾는 중… · 폰을 흔들어도 걸어요';
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 2000, timeout: 30000 });
     paintWalk();
   }
   async function stopGps(){
-    if (watchId != null){ navigator.geolocation.clearWatch(watchId); watchId = null; api('walk-stop'); }
+    if (on){ on = false; stopMotion(); await sendSteps(); api('walk-stop'); }
+    if (watchId != null){ navigator.geolocation.clearWatch(watchId); watchId = null; }
     if (lock){ try { await lock.release(); } catch {} lock = null; }
     gps = '';
   }
   async function keepAwake(){
     try { if (navigator.wakeLock && !lock && !document.hidden) lock = await navigator.wakeLock.request('screen'); lock && lock.addEventListener('release', () => { lock = null; }); } catch {}
   }
+  /* ─── 흔들어 걷기 ─── */
+  function startMotion(){
+    if (motion) return;
+    const D = window.DeviceMotionEvent;
+    if (!D) return;
+    motion = true; base = 9.8; armed = true; addEventListener('devicemotion', onMotion);
+    askMotion();
+  }
+  /* 아이폰은 허락을 받아야 흔들림이 온다 — 손가락으로 누른 그 순간에만 물을 수 있어서, 산책 화면을 처음 누를 때 한 번 더 묻는다 */
+  let motionOk = false;
+  function askMotion(){
+    const D = window.DeviceMotionEvent;
+    if (motionOk || !D || typeof D.requestPermission !== 'function') return;
+    D.requestPermission().then(s => { if (s === 'granted') motionOk = true; }).catch(() => {});
+  }
+  W.addEventListener('pointerdown', () => { if (on) askMotion(); });
+  function stopMotion(){
+    if (motion){ removeEventListener('devicemotion', onMotion); motion = false; }
+  }
+  function onMotion(e){
+    const a = e.accelerationIncludingGravity || e.acceleration;
+    if (!a || a.x == null) return;
+    const m = Math.hypot(a.x, a.y || 0, a.z || 0);
+    base += (m - base) * 0.08;                  // 천천히 따라가는 바탕 (중력)
+    const dev = m - base, t = performance.now();
+    if (armed && dev > 2.6 && t - stepT > 280){ armed = false; stepT = t; step(); }
+    else if (!armed && dev < 0.8) armed = true;
+  }
+  function step(){
+    if (!on || phase !== 'walk') return;
+    steps++; stepSum++;
+    const pet = $('#wPet');
+    if (pet && t0ok()){ pet.classList.remove('hop'); void pet.offsetWidth; pet.classList.add('hop'); }
+    if (open) paintSteps();
+    if (!stepTimer) stepTimer = setTimeout(sendSteps, 4000);
+  }
+  const t0ok = () => { const t = performance.now(); if (t - hopT < 240) return false; hopT = t; return true; };
+  async function sendSteps(){
+    clearTimeout(stepTimer); stepTimer = 0;
+    if (!steps) return;
+    const n = Math.min(40, steps); steps -= n;
+    const r = await api('walk-steps', { n });
+    if (r.status === 401) return X.expired();
+    if (r.status === 200){
+      X.merge(r.data);
+      if (r.data.enc && phase === 'walk'){ try { navigator.vibrate && navigator.vibrate([120, 60, 120]); } catch {} }
+      paint();
+    }
+    if (steps && on) stepTimer = setTimeout(sendSteps, 4000);
+  }
+  function paintSteps(){
+    const e = $('#wSteps');
+    if (e) e.textContent = stepSum ? `👣 ${stepSum}걸음` : '';
+  }
   function onErr(e){
-    gps = e && e.code === 1 ? '위치 권한을 허락해 주세요 (설정 › 사파리 › 위치)' : '위치 신호를 찾는 중…';
+    gps = e && e.code === 1 ? '위치 권한이 없어요 · 폰을 흔들면 걸어요' : '위치 신호를 찾는 중… · 폰을 흔들어도 걸어요';
     if (e && e.code === 1){ navigator.geolocation.clearWatch(watchId); watchId = null; }
     paintWalk();
   }
@@ -104,10 +165,11 @@ export function initWalk(X){
       $('#wLeft').textContent = wk.drive && left <= 0 ? '🚗 멈추면 야생 아이가 나와요' : `${wk.drive ? '🚗 ' : ''}다음 만남까지 약 ${Math.ceil(left)}m`;
       const bd = s.bond;
       $('#wDay').textContent = `오늘 ${wk.dm >= 1000 ? (wk.dm / 1000).toFixed(2) + 'km' : wk.dm + 'm'}${bd && P ? ` · 💗 친밀도 ${bd.lv}단계${bd.next ? ` (다음까지 ${bd.next >= 1000 ? (bd.next / 1000).toFixed(1) + 'km' : bd.next + 'm'})` : ' · 최고'}` : ''}`;
-      $('#wGps').textContent = gps || '산책을 시작해 주세요';
-      $('#wGps').className = 'wgps ' + (/권한|쓸 수 없|약해/.test(gps) ? 'bad' : watchId != null ? 'on' : '');
-      $('#wGo').textContent = watchId != null ? '■ 산책 멈추기' : '▶ 산책 시작';
-      $('#wGo').classList.toggle('primary', watchId == null);
+      $('#wGps').textContent = gps || '산책을 시작해 주세요 · 걷거나 폰을 흔들면 걸어요';
+      $('#wGps').className = 'wgps ' + (/권한|못 써|약해/.test(gps) ? 'bad' : on ? 'on' : '');
+      $('#wGo').textContent = on ? '■ 산책 멈추기' : '▶ 산책 시작';
+      $('#wGo').classList.toggle('primary', !on);
+      paintSteps();
     } else if (enc){
       const k = `${enc.id}`;
       const a = $('#wFoe');
@@ -170,14 +232,14 @@ export function initWalk(X){
     if (!b) return;
     const d = b.dataset.w;
     if (d === 'back') hide();
-    else if (d === 'go'){ if (watchId != null) await stopGps(); else startGps(); paintWalk(); }
+    else if (d === 'go'){ if (on) await stopGps(); else startGps(); paintWalk(); }
     else if (d === 'throw') doThrow();
     else if (d === 'run'){ const r = await api('run'); if (r.status === 200) X.merge(r.data); phase = 'walk'; paint(); }
     else if (d === 'resOk'){ res = null; paintWalk(); }
     else if (d === 'bag'){ res = null; hide(); openStore('bag'); }
     else if (d === 'store'){ hide(); openStore(); }
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && open && watchId != null) keepAwake(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && open && on) keepAwake(); if (document.hidden && steps) sendSteps(); });
 
   /* ─── 스토어 · 가방 ─── */
   function openStore(t){ if (t) stTab = t; stSel = ''; stPage = 0; msg = ''; X.openSheet('store'); }

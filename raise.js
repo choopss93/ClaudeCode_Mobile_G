@@ -18,7 +18,7 @@
  *   chat {id, before?} · say {id, text}
  *   fight-ask {to} · fight-ok {id} · fight-no {id} · fight-cancel · fight · move {i, turn} · fight-quit · fight-done
  *   tg-ask {to} · tg-ok {id} · tg-no {id} · tg-end      함께 있기 — 둘 다 받아들이면 서로의 화면에 함께 보인다
- *   walk {lat, lng, acc} · walk-stop · catch {q} · run      산책 (실제 걸음 · GPS) — 걸은 만큼 야생 아이를 만나고, 잡으면 옷 · 효과 · 메타코인
+ *   walk {lat, lng, acc} · walk-steps {n} (흔든 걸음) · walk-stop · catch {q} · run      산책 (실제 걸음 · GPS) — 걸은 만큼 야생 아이를 만나고, 잡으면 옷 · 효과 · 메타코인
  *   buy {item, to?} · gift {item, to} · equip {item | slot} · gf-ok    스토어 · 가방 · 선물 (메타코인만 — 실제 결제는 없다)
  * 실시간은 화면이 묻는다 (평소 15초, 채팅 3초, 파이트 1.2초). 웹소켓을 쓰지 않는 것은 단순하게 두려는 것 —
  * 객체 하나가 모두를 받으므로 접속 표시(`seen`)도 기억 하나로 된다.
@@ -69,6 +69,9 @@ const COIN_START = 50, COIN_WIN = 10, INV_MAX = 99, DEX_MAX = 300, GF_MAX = 30;
 // 차로 가도 센다 (사용자 요청) — 초속 70m(252km/h) 넘으면 신호가 튄 것으로 보고, 2분 넘게 소식이 없었으면(화면을 껐던 사이) 세지 않는다.
 // 초속 7m 넘게(차) 가는 동안은 야생 아이가 나오지 않고 기다린다 — 운전 중에 화면을 만지지 않게. 멈추거나 걸으면 나온다.
 const WALK_SPEED = 70, WALK_GAP = 120, WALK_SLOW = 7, WALK_ACC = 50;
+/* 흔들어 걷기 (사용자 요청 — '핸드폰을 흔들면 걷게') — 한 번 흔들 때 한 걸음 STEP_M 미터, 1초에 STEP_RATE 걸음까지.
+   GPS 가 20초 안에 거리를 셌으면 걸음은 세지 않는다 (진짜로 걸으면 둘이 겹친다) */
+const STEP_M = 0.7, STEP_RATE = 3.5, STEP_GPS = 20000;
 const STAGE_W = [0, 30, 24, 18, 12, 8, 5, 3], CATCH_BASE = [0, .8, .72, .64, .55, .46, .38, .3];
 const TYPES6 = ['plant', 'dog', 'cat', 'animal', 'bug', 'monster'];
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -517,7 +520,7 @@ export class RaiseVault extends DurableObject {
           if (d >= Math.max(8, acc * 0.6)){
             const v = d / dt;
             if (v <= WALK_SPEED && dt <= WALK_GAP){
-              w.m += d; w.dm += d; w.v = v;
+              w.m += d; w.dm += d; w.v = v; w.gt = now;
               const pet = u.pet;              // 친밀도 — 지금 키우는 아이와 함께 다닌 거리
               if (pet){ if (!S.bond || S.bond.born !== pet.born) S.bond = { born: pet.born, m: 0 }; S.bond.m += d; }
             } else w.v = 0;
@@ -528,6 +531,23 @@ export class RaiseVault extends DurableObject {
         await save(me);
       }
       return json({ ...this.walkOut(S, u), weak });
+    }
+    if (path === 'walk-steps'){
+      const n = Math.max(0, Math.min(40, b.n | 0));
+      const day = kday(now);
+      const w = S.wk || (S.wk = { m: 0, need: rnd(90, 200), day, dm: 0 });
+      if (w.day !== day){ w.day = day; w.dm = 0; }
+      const k = Math.min(n, Math.floor(Math.min(60000, now - (w.st || 0)) / 1000 * STEP_RATE));
+      w.st = now;
+      let d = 0;
+      if (k > 0 && !(now - (w.gt || 0) < STEP_GPS)){
+        d = k * STEP_M; w.m += d; w.dm += d;
+        const pet = u.pet;
+        if (pet){ if (!S.bond || S.bond.born !== pet.born) S.bond = { born: pet.born, m: 0 }; S.bond.m += d; }
+      }
+      if (!S.enc && w.m >= w.need && !((w.v || 0) > WALK_SLOW)){ S.enc = newEnc(); w.m = 0; w.need = rnd(90, 200); }
+      await save(me);
+      return json({ ...this.walkOut(S, u), steps: d ? k : 0 });
     }
     if (path === 'walk-stop'){                 // 멈추면 마지막 자리를 지운다 (걸은 거리만 남긴다)
       if (S.wk){ delete S.wk.lat; delete S.wk.lng; delete S.wk.t; await save(me); }
