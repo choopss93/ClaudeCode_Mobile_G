@@ -9,11 +9,13 @@
  * 흔들어 걷기 (사용자 요청 — '핸드폰을 흔들면 걷게') — 산책 중에 폰을 흔들면 한 번에 한 걸음(0.7m). `devicemotion` 의 흔들림이
  * 크게 솟을 때마다 센다 (0.28초에 한 번까지). 모아서 4초마다 `walk-steps {n}` 로 보내고, 1초 3.5걸음까지 · GPS 가 막 센 동안은
  * 서버가 세지 않는다. 아이폰은 '산책 시작' 을 누를 때 동작 권한을 묻는다. GPS 를 못 써도 흔들어 걸을 수 있다.
+ * 지도 — 자리가 오면 산책 고리 안에 둘레 지도를 그린다 (map.js, OpenStreetMap). 아이는 가운데에 작게 선다. 누르면 넓게 · 좁게.
  * 잡기 — 줄어드는 고리가 가운데 고리와 겹칠 때 던진다. 얼마나 맞았는지(q, 0~1)만 보내고 잡혔는지는 서버가 굴린다.
  */
 import { drawForm, svg } from './art.js?v=7';
 import { speciesOf, FORMS } from './rules.js?v=4';
 import { ITEMS, SLOTS, fits } from './items.js?v=2';
+import { createWalkMap } from './map.js?v=1';
 
 const LOOP = 1300;                  // 고리가 한 번 줄어드는 시간
 export function initWalk(X){
@@ -23,6 +25,8 @@ export function initWalk(X){
   let on = false, motion = false, steps = 0, stepSum = 0, stepT = 0, stepTimer = 0, base = 9.8, armed = true, hopT = 0;
   let enc = null, phase = 'walk', res = null, throwing = false, ringT0 = 0, raf = 0;
   let stTab = 'wear', stTo = '', stSel = '', stPage = 0, stPer = 6, stSz = '', msg = '', gfSeen = '';
+  const map = createWalkMap($('#wMap'), api);
+  $('#wRad').addEventListener('click', () => { if (map.has()) map.zoom(); });
   const land = () => innerWidth > innerHeight && innerHeight < 520;
   const soc = () => X.soc() || {};
 
@@ -133,6 +137,7 @@ export function initWalk(X){
   }
   async function onPos(p){
     const c = p.coords;
+    if (c.accuracy < 300){ map.setPos(c.latitude, c.longitude, c.accuracy); $('#wRad').classList.add('map'); }
     gps = `${soc().walk && soc().walk.drive ? '차로 이동 중 · 운전 중엔 화면을 만지지 마세요' : '걷는 중'} · ±${Math.round(c.accuracy)}m`;
     if (sending || performance.now() - lastSent < 4000){ paintWalk(); return; }
     sending = true; lastSent = performance.now();

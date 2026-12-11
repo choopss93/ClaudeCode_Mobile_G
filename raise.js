@@ -146,11 +146,53 @@ export async function handleRaise(request, env){
   if (text.length > MAX_BODY) return fail('너무 커요', 413);
   const url = new URL(request.url);
   const stub = env.RAISE.get(env.RAISE.idFromName('vault'));
+  if (/\/map-(get|put)$/.test(url.pathname)) return fail('없는 길이에요', 404);      // 안에서만 쓰는 길
+  if (url.pathname.endsWith('/map')) return walkMap(text, stub, request.headers.get('CF-Connecting-IP') || 'local');
   return stub.fetch(new Request('https://vault' + url.pathname, { method: 'POST', body: text, headers: {
     'Content-Type': 'application/json',
     'X-Raise': request.headers.get('X-Raise') || '',
     'X-Ip': request.headers.get('CF-Connecting-IP') || 'local',
   } }));
+}
+
+/* ─── 산책 지도 (사용자 요청 — '실시간 위치로 지도 · 건물 · 도로 · 공원') ───
+   OpenStreetMap 의 Overpass API 에서 칸(가로 0.003° × 세로 0.0025°, 약 270 × 280m) 하나씩 받아 그대로 넘긴다.
+   폰이 Overpass 에 직접 묻지 않아서 사용자의 자리(IP 와 함께)가 바깥으로 나가지 않고, 받은 칸은 금고의 mapc 표에 30일 둔다
+   (누가 물었는지는 적지 않는다). 글을 풀지 않고 그대로 넘기므로 Worker 의 CPU 를 거의 쓰지 않는다 — 푸는 것은 폰이 한다.
+   무료 Overpass 는 사람 수가 많으면 막을 수 있어 거울 둘을 차례로 묻는다. 지도 그림 아래에 '© OpenStreetMap' 을 적어야 한다 (이용 조건). */
+export const MAP_LAT = 0.0025, MAP_LNG = 0.003;
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const MAP_TTL = 30 * 86400000, MAP_MAX = 1900000;
+const mapHits = new Map();
+async function walkMap(text, stub, ip){
+  let b = {}; try { b = JSON.parse(text); } catch (_){}
+  const i = b && b.i, j = b && b.j;
+  if (!Number.isInteger(i) || !Number.isInteger(j) || Math.abs(i * MAP_LAT) > 85 || Math.abs(j * MAP_LNG) > 180) return fail('잘못된 칸이에요');
+  const k = i + '_' + j;
+  const hit = await stub.fetch(new Request('https://vault/api/raise/map-get', { method: 'POST', body: JSON.stringify({ k }) }));
+  if (hit.status === 200) return new Response(hit.body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Map': 'hit' } });
+  // 칸을 새로 받는 것만 센다 (IP 마다 1분 40칸)
+  const now = Date.now(), h = (mapHits.get(ip) || []).filter(t => now - t < 60000);
+  if (h.length >= 40) return fail('잠시 뒤에 다시 해 주세요', 429);
+  h.push(now); mapHits.set(ip, h);
+  if (mapHits.size > 5000) mapHits.clear();
+  const s = (i * MAP_LAT).toFixed(5), w = (j * MAP_LNG).toFixed(5), n = ((i + 1) * MAP_LAT).toFixed(5), e = ((j + 1) * MAP_LNG).toFixed(5);
+  const bb = `(${s},${w},${n},${e})`;
+  const q = `[out:json][timeout:25];(way["building"]${bb};way["highway"]${bb};way["leisure"~"^(park|garden|playground|pitch|nature_reserve)$"]${bb};` +
+    `way["landuse"~"^(grass|forest|recreation_ground|meadow|village_green|cemetery)$"]${bb};way["natural"~"^(water|wood|scrub|grassland)$"]${bb};way["waterway"]${bb};);out geom qt;`;
+  for (const url of OVERPASS){
+    try {
+      const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 26000);
+      const r = await fetch(url, { method: 'POST', signal: ac.signal, body: 'data=' + encodeURIComponent(q),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'raise-walk-map/1 (Cloudflare Worker)' } });
+      const body = r.ok ? await r.text() : '';
+      clearTimeout(tm);
+      if (!r.ok || !body.startsWith('{') || !body.includes('"elements"')) continue;
+      if (body.length < MAP_MAX) await stub.fetch(new Request('https://vault/api/raise/map-put', { method: 'POST', body: JSON.stringify({ k, v: body }) }));
+      return new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Map': 'new' } });
+    } catch (_){}
+  }
+  return fail('지도를 받지 못했어요', 502);
 }
 
 export class RaiseVault extends DurableObject {
@@ -166,6 +208,7 @@ export class RaiseVault extends DurableObject {
       this.sql.exec('CREATE TABLE IF NOT EXISTS soc (k TEXT PRIMARY KEY, data TEXT NOT NULL)');
       this.sql.exec('CREATE TABLE IF NOT EXISTS chat (k TEXT NOT NULL, n INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (k, n))');
       this.sql.exec('CREATE TABLE IF NOT EXISTS fight (k TEXT PRIMARY KEY, data TEXT NOT NULL)');
+      this.sql.exec('CREATE TABLE IF NOT EXISTS mapc (k TEXT PRIMARY KEY, at INTEGER NOT NULL, v TEXT NOT NULL)');      // 산책 지도 칸 (공개 자료 — 잠그지 않는다)
     });
   }
   /** 하나씩 차례로 — 앞의 것이 끝나야 다음 것을 시작한다 */
@@ -348,6 +391,18 @@ export class RaiseVault extends DurableObject {
     let b = {};
     try { b = await request.json(); } catch (_){}
     if (!b || typeof b !== 'object') b = {};
+
+    if (path === 'map-get'){
+      const row = this.sql.exec('SELECT at, v FROM mapc WHERE k = ?', String(b.k)).toArray()[0];
+      if (!row || Date.now() - row.at > MAP_TTL) return fail('없어요', 404);
+      return new Response(row.v, { headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+    }
+    if (path === 'map-put'){
+      if (typeof b.v !== 'string' || b.v.length >= MAP_MAX) return fail('너무 커요', 413);
+      this.sql.exec('INSERT OR REPLACE INTO mapc (k, at, v) VALUES (?, ?, ?)', String(b.k), Date.now(), b.v);
+      if (Math.random() < 0.02) this.sql.exec('DELETE FROM mapc WHERE at < ?', Date.now() - MAP_TTL);
+      return json({ ok: true });
+    }
 
     if (path === 'check'){
       if (this.over('c:' + ip, 150)) return fail('잠시 뒤에 다시 해 주세요', 429);
