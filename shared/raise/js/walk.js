@@ -15,7 +15,7 @@
 import { drawForm, svg } from './art.js?v=7';
 import { speciesOf, FORMS } from './rules.js?v=4';
 import { ITEMS, SLOTS, fits } from './items.js?v=2';
-import { createWalkMap } from './map.js?v=1';
+import { createWalkMap } from './map.js?v=2';
 
 const LOOP = 1300;                  // 고리가 한 번 줄어드는 시간
 export function initWalk(X){
@@ -25,7 +25,7 @@ export function initWalk(X){
   let on = false, motion = false, steps = 0, stepSum = 0, stepT = 0, stepTimer = 0, base = 9.8, armed = true, hopT = 0;
   let enc = null, phase = 'walk', res = null, throwing = false, ringT0 = 0, raf = 0;
   let stTab = 'wear', stTo = '', stSel = '', stPage = 0, stPer = 6, stSz = '', msg = '', gfSeen = '';
-  const map = createWalkMap($('#wMap'), api);
+  const map = createWalkMap($('#wMap'));
   $('#wRad').addEventListener('click', () => { if (map.has()) map.zoom(); });
   const land = () => innerWidth > innerHeight && innerHeight < 520;
   const soc = () => X.soc() || {};

@@ -1,73 +1,162 @@
 /*
  * 레이즈 — 산책 지도 (사용자 요청: "산책하는 페이지에서 실시간 위치를 기반으로 지도, 건물 · 도로 · 공원 정도")
  *
- * 자료는 OpenStreetMap — 서버(raise.js 의 `walkMap`)가 Overpass 에서 칸(가로 0.003° × 세로 0.0025°)씩 받아 그대로 넘기고, 여기서 풀어
- * 우리 그림체로 캔버스에 그린다: 바닥 · 공원(풀빛) · 물(하늘빛) · 도로(흰 길, 큰길은 넓게, 산책로는 점선) · 건물(연보라 블록 + 그림자).
- * 위가 북쪽, 가운데가 나. 누르면 넓게 · 좁게 (120 · 200 · 350m). 이용 조건대로 '© OpenStreetMap' 을 늘 적는다.
- * 매 프레임 그리지 않고 자리가 바뀌거나 칸이 들어올 때 · 크기가 바뀔 때만 그린다.
+ * 자료는 OpenStreetMap — OpenFreeMap 의 벡터 타일(Mapbox Vector Tile, OpenMapTiles 꼴, z14 한 장 약 2km)을 서버(raise.js 의 `walkMap`)가
+ * 받아 두었다가 바이트 그대로 넘기고, 여기서 풀어(`readTile` — 작은 protobuf 읽개) 우리 그림체로 캔버스에 그린다:
+ * 바닥 · 공원(풀빛) · 물(하늘빛) · 도로(흰 길, 큰길은 넓게, 산책로는 점선) · 건물(연보라 블록 + 그림자).
+ * 위가 북쪽, 가운데가 나. 누르면 넓게 · 좁게 (200 · 350 · 120m). 이용 조건대로 '© OpenFreeMap · OpenStreetMap' 을 늘 적는다.
+ * 매 프레임 그리지 않고 자리가 바뀌거나 타일이 들어올 때 · 크기가 바뀔 때만 그린다.
  */
-const LAT = 0.0025, LNG = 0.003;
+const Z = 14, N = 1 << Z;
 const ZOOMS = [200, 350, 120];
-const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary', 'motorway_link', 'trunk_link', 'primary_link', 'secondary_link']);
-const PATHS = new Set(['footway', 'path', 'cycleway', 'pedestrian', 'steps', 'track', 'bridleway', 'corridor']);
-const PARK = { leisure: /^(park|garden|playground|pitch|nature_reserve)$/, landuse: /^(grass|forest|recreation_ground|meadow|village_green|cemetery)$/, natural: /^(wood|scrub|grassland)$/ };
+const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary']);
+const PATHS = new Set(['path', 'track']);
+const SKIP = new Set(['rail', 'transit', 'ferry', 'aerialway', 'raceway', 'pier', 'bridge']);
+const GREEN_LC = new Set(['grass', 'wood', 'forest', 'park', 'meadow', 'scrub', 'wetland']);
+const GREEN_LU = new Set(['pitch', 'playground', 'cemetery', 'stadium', 'garden']);
 
-export function createWalkMap(cv, api){
+/* ─── Mapbox Vector Tile 읽개 — 쓰는 만큼만 (층 이름 · 열쇠 · 값 · 꼴 · 모양) ─── */
+function reader(u8){
+  let p = 0;
+  const varint = () => { let r = 0, m = 1, b; do { b = u8[p++]; r += (b & 0x7f) * m; m *= 128; } while (b & 0x80); return r; };
+  const skip = w => { if (w === 0) varint(); else if (w === 1) p += 8; else if (w === 2){ const l = varint(); p += l; } else if (w === 5) p += 4; else throw new Error('wire ' + w); };
+  const str = l => new TextDecoder().decode(u8.subarray(p, p += l));
+  return { get p(){ return p; }, set p(v){ p = v; }, varint, skip, str, u8 };
+}
+function packed(R, end){ const a = []; while (R.p < end) a.push(R.varint()); return a; }
+function readValue(R, end){
+  let v = null;
+  while (R.p < end){
+    const t = R.varint(), f = t >> 3, w = t & 7;
+    if (f === 1 && w === 2) v = R.str(R.varint());
+    else if (f === 2 && w === 5){ v = new DataView(R.u8.buffer, R.u8.byteOffset + R.p, 4).getFloat32(0, true); R.p += 4; }
+    else if (f === 3 && w === 1){ v = new DataView(R.u8.buffer, R.u8.byteOffset + R.p, 8).getFloat64(0, true); R.p += 8; }
+    else if ((f === 4 || f === 5) && w === 0) v = R.varint();
+    else if (f === 6 && w === 0){ const n = R.varint(); v = (n % 2) ? -(n + 1) / 2 : n / 2; }
+    else if (f === 7 && w === 0) v = !!R.varint();
+    else R.skip(w);
+  }
+  return v;
+}
+/** 층 이름 → { extent, feats: [{ type, tags, geom }] } — 필요한 층만 푼다 */
+export function readTile(buf, want){
+  const R = reader(new Uint8Array(buf)), out = {};
+  while (R.p < R.u8.length){
+    const t = R.varint();
+    if ((t >> 3) !== 3 || (t & 7) !== 2){ R.skip(t & 7); continue; }
+    const end = R.varint() + R.p;
+    let name = '', extent = 4096; const keys = [], vals = [], raw = [];
+    while (R.p < end){
+      const t2 = R.varint(), f = t2 >> 3, w = t2 & 7;
+      if (f === 1 && w === 2) name = R.str(R.varint());
+      else if (f === 2 && w === 2){ const l = R.varint(); raw.push([R.p, R.p + l]); R.p += l; }
+      else if (f === 3 && w === 2) keys.push(R.str(R.varint()));
+      else if (f === 4 && w === 2){ const l = R.varint(); vals.push(readValue(R, R.p + l)); }
+      else if (f === 5 && w === 0) extent = R.varint();
+      else R.skip(w);
+    }
+    if (want && !want.has(name)) { R.p = end; continue; }
+    const feats = [];
+    for (const [a, b] of raw){
+      R.p = a; let type = 0, tags = {}, geom = null;
+      while (R.p < b){
+        const t3 = R.varint(), f = t3 >> 3, w = t3 & 7;
+        if (f === 2 && w === 2){ const l = R.varint(), tg = packed(R, R.p + l); for (let i = 0; i + 1 < tg.length; i += 2) tags[keys[tg[i]]] = vals[tg[i + 1]]; }
+        else if (f === 3 && w === 0) type = R.varint();
+        else if (f === 4 && w === 2){ const l = R.varint(); geom = packed(R, R.p + l); }
+        else R.skip(w);
+      }
+      if (geom) feats.push({ type, tags, geom });
+    }
+    out[name] = { extent, feats };
+    R.p = end;
+  }
+  return out;
+}
+/** 모양 명령 → 고리(선)들 [[x, y, x, y …], …] (타일 좌표) */
+function rings(geom){
+  const out = []; let cur = null, x = 0, y = 0;
+  for (let i = 0; i < geom.length;){
+    const c = geom[i++], cmd = c & 7, n = c >> 3;
+    if (cmd === 7){ if (cur && cur.length >= 2) cur.push(cur[0], cur[1]); continue; }
+    for (let k = 0; k < n; k++){
+      const dx = geom[i++], dy = geom[i++];
+      x += (dx >>> 1) ^ -(dx & 1); y += (dy >>> 1) ^ -(dy & 1);
+      if (cmd === 1){ cur = [x, y]; out.push(cur); } else if (cur) cur.push(x, y);
+    }
+  }
+  return out;
+}
+
+export function createWalkMap(cv){
   const ctx = cv.getContext('2d');
-  const cells = new Map();          // 'i_j' → { st: 'load' | 'ok' | 'err', at }
-  const seen = new Set();           // 칸 경계에 걸친 길은 두 칸에 다 온다 — 한 번만
+  const cells = new Map();          // 'x_y' (z14 타일) → { st: 'load' | 'ok' | 'err', at }
   const F = { park: [], water: [], river: [], bld: [], road: [[], [], []] };
   let pos = null, acc = 0, o = null, zi = 0, busy = false, W = 0, H = 0, dpr = 1, raf = 0, nFeat = 0;
 
   const toXY = (lat, lng) => [(lng - o.lng) * o.kx, (o.lat - lat) * 110540];
-  function poly(g){
-    const a = new Float32Array(g.length * 2);
-    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (let k = 0; k < g.length; k++){
-      const p = g[k]; if (!p) continue;
-      const [x, y] = toXY(p.lat, p.lon);
-      a[k * 2] = x; a[k * 2 + 1] = y;
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-    }
-    return { a, b: [x0, y0, x1, y1] };
-  }
-  function eat(json){
-    for (const el of (json && json.elements) || []){
-      if (el.type !== 'way' || !Array.isArray(el.geometry) || el.geometry.length < 2 || seen.has(el.id)) continue;
-      seen.add(el.id);
-      const t = el.tags || {};
-      let to = null, f = null;
-      if (t.building && t.building !== 'no') to = F.bld;
-      else if (t.highway){
-        if (t.area === 'yes') continue;
-        to = F.road[MAJOR.has(t.highway) ? 0 : PATHS.has(t.highway) ? 2 : 1];
+  const tileOf = (lat, lng) => [Math.floor((lng + 180) / 360 * N), Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * N)];
+  function eat(buf, tx, ty){
+    const L = readTile(buf, new Set(['building', 'transportation', 'park', 'landcover', 'landuse', 'water', 'waterway']));
+    for (const name in L){
+      const { extent, feats } = L[name];
+      for (const ft of feats){
+        const g = ft.tags, cls = g.class;
+        let to = null, w = 0, area = ft.type === 3;
+        if (name === 'building' && area) to = F.bld;
+        else if (name === 'transportation' && ft.type === 2){
+          if (SKIP.has(cls) || g.brunnel === 'tunnel') continue;
+          to = F.road[MAJOR.has(cls) ? 0 : PATHS.has(cls) ? 2 : 1];
+        }
+        else if (name === 'water' && area) to = F.water;
+        else if (name === 'waterway' && ft.type === 2){ to = F.river; w = /river|canal/.test(cls) ? 7 : 2.5; }
+        else if (area && (name === 'park' || (name === 'landcover' && GREEN_LC.has(cls)) || (name === 'landuse' && GREEN_LU.has(cls)))) to = F.park;
+        if (!to) continue;
+        const parts = rings(ft.geom);
+        if (area){ to.push(proj(parts, extent, tx, ty, w)); nFeat++; }
+        else for (const r of parts){ to.push(proj([r], extent, tx, ty, w)); nFeat++; }
       }
-      else if (t.waterway){ to = F.river; f = /river|canal/.test(t.waterway) ? 7 : 2.5; }
-      else if (t.natural === 'water' || t.landuse === 'reservoir') to = F.water;
-      else if (Object.keys(PARK).some(k => t[k] && PARK[k].test(t[k]))) to = F.park;
-      if (!to) continue;
-      const p = poly(el.geometry); p.w = f;
-      to.push(p); nFeat++;
     }
+  }
+  /** 타일 좌표 고리들 → 미터 (Float32Array 하나에 고리마다 NaN 으로 끊는다) */
+  function proj(parts, extent, tx, ty, w){
+    let len = 0; for (const r of parts) len += r.length + 2;
+    const a = new Float32Array(len);
+    let i = 0, x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const r of parts){
+      for (let k = 0; k < r.length; k += 2){
+        const lng = (tx + r[k] / extent) / N * 360 - 180;
+        const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + r[k + 1] / extent) / N))) * 180 / Math.PI;
+        const [x, y] = toXY(lat, lng);
+        a[i++] = x; a[i++] = y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      }
+      a[i++] = NaN; a[i++] = NaN;
+    }
+    return { a, b: [x0, y0, x1, y1], w };
   }
   async function load(){
     if (busy || !pos) return;
-    const r = ZOOMS[zi] * 1.25 + 60, dLat = r / 110540, dLng = r / o.kx;
+    const r = ZOOMS[zi] * 1.3 + 60, dLat = r / 110540, dLng = r / o.kx;
+    const [xa, yb] = tileOf(pos.lat - dLat, pos.lng - dLng), [xb, ya] = tileOf(pos.lat + dLat, pos.lng + dLng), [cx, cy] = tileOf(pos.lat, pos.lng);
     const want = [];
-    for (let i = Math.floor((pos.lat - dLat) / LAT); i <= Math.floor((pos.lat + dLat) / LAT); i++)
-      for (let j = Math.floor((pos.lng - dLng) / LNG); j <= Math.floor((pos.lng + dLng) / LNG); j++){
-        const k = i + '_' + j, c = cells.get(k);
-        if (!c || (c.st === 'err' && performance.now() - c.at > 30000)) want.push({ i, j, k, d: Math.hypot((i + .5) * LAT - pos.lat, ((j + .5) * LNG - pos.lng) * 0.8) });
-      }
+    for (let x = xa; x <= xb; x++) for (let y = ya; y <= yb; y++){
+      const k = x + '_' + y, c = cells.get(k);
+      if (!c || (c.st === 'err' && performance.now() - c.at > 30000)) want.push({ x, y, k, d: Math.abs(x - cx) + Math.abs(y - cy) });
+    }
     if (!want.length) return;
-    want.sort((a, b) => a.d - b.d);            // 가까운 칸부터
-    const w = want[0];
-    busy = true; cells.set(w.k, { st: 'load', at: performance.now() }); draw();
-    const res = await api('map', { i: w.i, j: w.j });
+    want.sort((a, b) => a.d - b.d);
+    const t = want[0];
+    busy = true; cells.set(t.k, { st: 'load', at: performance.now() }); draw();
+    let ok = false;
+    try {
+      const res = await fetch('/api/raise/map', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ z: Z, x: t.x, y: t.y }) });
+      if (res.ok){ eat(await res.arrayBuffer(), t.x, t.y); ok = true; }
+    } catch (e){ console.warn('map', e); }
     busy = false;
-    if (res.status === 200 && res.data && res.data.elements){ eat(res.data); cells.set(w.k, { st: 'ok', at: performance.now() }); draw(); }
-    else cells.set(w.k, { st: 'err', at: performance.now() });
-    if (want.length > 1 || res.status !== 200) setTimeout(load, res.status === 200 ? 50 : 3000);
+    cells.set(t.k, { st: ok ? 'ok' : 'err', at: performance.now() });
+    draw();
+    if (want.length > 1 || !ok) setTimeout(load, ok ? 30 : 4000);
   }
 
   function size(){
@@ -79,10 +168,12 @@ export function createWalkMap(cv, api){
     return true;
   }
   function path(p, close){
-    const a = p.a;
-    ctx.moveTo(a[0], a[1]);
-    for (let k = 2; k < a.length; k += 2) ctx.lineTo(a[k], a[k + 1]);
-    if (close) ctx.closePath();
+    const a = p.a; let start = true;
+    for (let k = 0; k < a.length; k += 2){
+      const x = a[k];
+      if (x !== x){ if (close && !start) ctx.closePath(); start = true; continue; }     // NaN — 고리 끝
+      if (start){ ctx.moveTo(x, a[k + 1]); start = false; } else ctx.lineTo(x, a[k + 1]);
+    }
   }
   function draw(){ if (!raf) raf = requestAnimationFrame(paint); }
   function paint(){
@@ -136,7 +227,9 @@ export function createWalkMap(cv, api){
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(70,60,110,.55)';
     ctx.fillText('N', W / 2, H / 2 - D / 2 + D * 0.07);
-    ctx.fillText(`© OpenStreetMap · ${R * 2 >= 1000 ? (R / 500).toFixed(1) + 'km' : R * 2 + 'm'}`, W / 2, H / 2 + D / 2 - D * 0.07);
+    // 원 아래쪽은 좁으니 두 줄로 — 출처는 이용 조건이라 빼지 않는다
+    ctx.fillText(`${R * 2 >= 1000 ? (R / 500).toFixed(1) + 'km' : R * 2 + 'm'}`, W / 2, H / 2 + D / 2 - D * 0.15);
+    ctx.fillText('© OpenFreeMap · OSM', W / 2, H / 2 + D / 2 - D * 0.08);
     if (!nFeat){
       const loading = [...cells.values()].some(c => c.st === 'load'), err = [...cells.values()].some(c => c.st === 'err');
       ctx.fillText(loading ? '지도를 불러오는 중…' : err ? '지도를 받지 못했어요 · 잠시 뒤에 다시' : cells.size ? '이 근처는 그릴 것이 없어요' : '', W / 2, H / 2 - D * 0.3);

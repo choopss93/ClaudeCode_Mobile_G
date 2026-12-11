@@ -10,7 +10,7 @@ import { TYPES, FORMS, FINAL, NEED, STATS, SPECIES_N, speciesOf, typeOf, newPet,
 import { draw, drawForm, drawEgg, svg, pixelMode, setPixel } from './art.js?v=7';
 import { serverNow, syncClock } from '../../js/clock.js';
 import { initFriends } from './friends.js?v=3';
-import { initWalk } from './walk.js?v=4';
+import { initWalk } from './walk.js?v=5';
 
 const $ = s => document.querySelector(s);
 const AUTH = 'raise.auth', LEGACY = 'raise', LEGACY_BOOK = 'raise.book';
