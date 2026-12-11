@@ -15,7 +15,7 @@
 import { drawForm, svg } from './art.js?v=7';
 import { speciesOf, FORMS } from './rules.js?v=4';
 import { ITEMS, SLOTS, fits } from './items.js?v=2';
-import { createWalkMap } from './map.js?v=3';
+import { createWalkMap } from './map.js?v=4';
 
 const LOOP = 1300;                  // 고리가 한 번 줄어드는 시간
 export function initWalk(X){

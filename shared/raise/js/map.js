@@ -4,11 +4,11 @@
  * 자료는 OpenStreetMap — OpenFreeMap 의 벡터 타일(Mapbox Vector Tile, OpenMapTiles 꼴, z14 한 장 약 2km)을 서버(raise.js 의 `walkMap`)가
  * 받아 두었다가 바이트 그대로 넘기고, 여기서 풀어(`readTile` — 작은 protobuf 읽개) 우리 그림체로 캔버스에 그린다:
  * 바닥 · 공원(풀빛) · 물(하늘빛) · 도로(흰 길, 큰길은 넓게, 보행로는 옅은 실선) · 건물(연보라 블록 + 그림자).
- * 위가 북쪽, 가운데가 나. 누르면 넓게 · 좁게 (200 · 350 · 120m). 이용 조건대로 '© OpenFreeMap · OpenStreetMap' 을 늘 적는다.
+ * 위가 북쪽, 가운데가 나. 누르면 넓게 · 좁게 (400 · 700 · 220m). 이용 조건대로 '© OpenFreeMap · OpenStreetMap' 을 늘 적는다.
  * 매 프레임 그리지 않고 자리가 바뀌거나 타일이 들어올 때 · 크기가 바뀔 때만 그린다.
  */
 const Z = 14, N = 1 << Z;
-const ZOOMS = [200, 350, 120];
+const ZOOMS = [400, 700, 220];   // 반지름 m — 처음엔 넓게 (사용자 요청 — '범위를 넓혀 더 많이')
 const MAJOR = new Set(['motorway', 'trunk', 'primary', 'secondary']);
 const PATHS = new Set(['path', 'track']);
 const SKIP = new Set(['rail', 'transit', 'ferry', 'aerialway', 'raceway', 'pier', 'bridge']);
