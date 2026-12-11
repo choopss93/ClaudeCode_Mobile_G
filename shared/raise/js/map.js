@@ -3,7 +3,7 @@
  *
  * 자료는 OpenStreetMap — OpenFreeMap 의 벡터 타일(Mapbox Vector Tile, OpenMapTiles 꼴, z14 한 장 약 2km)을 서버(raise.js 의 `walkMap`)가
  * 받아 두었다가 바이트 그대로 넘기고, 여기서 풀어(`readTile` — 작은 protobuf 읽개) 우리 그림체로 캔버스에 그린다:
- * 바닥 · 공원(풀빛) · 물(하늘빛) · 도로(흰 길, 큰길은 넓게, 산책로는 점선) · 건물(연보라 블록 + 그림자).
+ * 바닥 · 공원(풀빛) · 물(하늘빛) · 도로(흰 길, 큰길은 넓게, 보행로는 옅은 실선) · 건물(연보라 블록 + 그림자).
  * 위가 북쪽, 가운데가 나. 누르면 넓게 · 좁게 (200 · 350 · 120m). 이용 조건대로 '© OpenFreeMap · OpenStreetMap' 을 늘 적는다.
  * 매 프레임 그리지 않고 자리가 바뀌거나 타일이 들어올 때 · 크기가 바뀔 때만 그린다.
  */
@@ -209,7 +209,7 @@ export function createWalkMap(cv){
       ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = Math.max(px(wp), wm); ctx.stroke();
     }
     ctx.beginPath(); for (const p of F.road[2]) if (inView(p)) path(p);
-    ctx.setLineDash([px(4), px(4)]); ctx.strokeStyle = '#D7C6EA'; ctx.lineWidth = px(1.6); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = px(1.4); ctx.stroke();   // 보행로(인도 · 산책로) — 옅은 실선 (점선은 차도 곁마다 붙어 어지러웠다)
     // 건물 — 그림자 한 겹 아래로 비껴, 그 위에 블록
     ctx.save(); ctx.translate(px(1.5), px(2.5));
     ctx.beginPath(); for (const p of F.bld) if (inView(p)) path(p, true);
@@ -226,10 +226,10 @@ export function createWalkMap(cv){
     ctx.font = `600 ${Math.max(9, Math.round(D / 34))}px system-ui, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillStyle = 'rgba(70,60,110,.55)';
-    ctx.fillText('N', W / 2, H / 2 - D / 2 + D * 0.07);
+    ctx.fillText('N', W / 2, H / 2 - D / 2 + D * 0.12);   // 가장자리는 흐려지므로 안쪽에
     // 원 아래쪽은 좁으니 두 줄로 — 출처는 이용 조건이라 빼지 않는다
-    ctx.fillText(`${R * 2 >= 1000 ? (R / 500).toFixed(1) + 'km' : R * 2 + 'm'}`, W / 2, H / 2 + D / 2 - D * 0.15);
-    ctx.fillText('© OpenFreeMap · OSM', W / 2, H / 2 + D / 2 - D * 0.08);
+    ctx.fillText(`${R * 2 >= 1000 ? (R / 500).toFixed(1) + 'km' : R * 2 + 'm'}`, W / 2, H / 2 + D / 2 - D * 0.2);
+    ctx.fillText('© OpenFreeMap · OSM', W / 2, H / 2 + D / 2 - D * 0.13);
     if (!nFeat){
       const loading = [...cells.values()].some(c => c.st === 'load'), err = [...cells.values()].some(c => c.st === 'err');
       ctx.fillText(loading ? '지도를 불러오는 중…' : err ? '지도를 받지 못했어요 · 잠시 뒤에 다시' : cells.size ? '이 근처는 그릴 것이 없어요' : '', W / 2, H / 2 - D * 0.3);
