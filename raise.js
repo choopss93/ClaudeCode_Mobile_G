@@ -180,19 +180,21 @@ async function walkMap(text, stub, ip){
   const bb = `(${s},${w},${n},${e})`;
   const q = `[out:json][timeout:25];(way["building"]${bb};way["highway"]${bb};way["leisure"~"^(park|garden|playground|pitch|nature_reserve)$"]${bb};` +
     `way["landuse"~"^(grass|forest|recreation_ground|meadow|village_green|cemetery)$"]${bb};way["natural"~"^(water|wood|scrub|grassland)$"]${bb};way["waterway"]${bb};);out geom qt;`;
+  const why = [];
   for (const url of OVERPASS){
+    const host = new URL(url).host;
     try {
       const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 26000);
       const r = await fetch(url, { method: 'POST', signal: ac.signal, body: 'data=' + encodeURIComponent(q),
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'raise-walk-map/1 (Cloudflare Worker)' } });
       const body = r.ok ? await r.text() : '';
       clearTimeout(tm);
-      if (!r.ok || !body.startsWith('{') || !body.includes('"elements"')) continue;
+      if (!r.ok || !body.startsWith('{') || !body.includes('"elements"')){ why.push(host + ':' + r.status + (r.ok ? ':' + body.slice(0, 60) : '')); continue; }
       if (body.length < MAP_MAX) await stub.fetch(new Request('https://vault/api/raise/map-put', { method: 'POST', body: JSON.stringify({ k, v: body }) }));
       return new Response(body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Map': 'new' } });
-    } catch (_){}
+    } catch (e){ why.push(host + ':' + (e && e.name || 'err')); }
   }
-  return fail('지도를 받지 못했어요', 502);
+  return json({ error: '지도를 받지 못했어요', why }, 502);
 }
 
 export class RaiseVault extends DurableObject {
