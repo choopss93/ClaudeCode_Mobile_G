@@ -342,7 +342,7 @@
     background:radial-gradient(circle,var(--surface) 0 55%,transparent 56%),repeating-radial-gradient(circle,transparent 0 18%,rgba(124,199,156,.13) 18% 19%);animation:wpulse 3s ease-in-out infinite}
   @keyframes wpulse{50%{transform:scale(1.04)}}
   /* 산책 지도 — 자리가 오면 고리 안에 둥근 지도 (map.js), 아이는 가운데에 작게 */
-  .wmap{position:absolute;width:min(80cqw,89cqh);height:min(80cqw,89cqh);border-radius:50%;display:none;-webkit-mask-image:radial-gradient(closest-side,#000 70%,transparent 100%);mask-image:radial-gradient(closest-side,#000 70%,transparent 100%)}
+  .wmap{position:absolute;width:min(96cqw,100cqh);height:min(96cqw,100cqh);border-radius:50%;display:none;-webkit-mask-image:radial-gradient(closest-side,#000 70%,transparent 100%);mask-image:radial-gradient(closest-side,#000 70%,transparent 100%)}
   .wrad.map{cursor:pointer} .wrad.map .wmap{display:block} .wrad.map::before{display:none}
   .wrad.map .wpet{width:min(26cqw,29cqh);height:min(26cqw,29cqh)}
   .wrad.map .wpet svg{filter:drop-shadow(0 4px 5px rgba(70,50,140,.35))}
@@ -395,7 +395,7 @@
     :where(:root.tall) #eggs{margin-top:18px;gap:12px} :where(:root.tall) #startForm .btn,:where(:root.tall) #nameForm .btn,:where(:root.tall) #authBtn{min-height:54px;font-size:16.5px}
     :where(:root.tall) #nameArt{margin-top:18px} :where(:root.tall) #nameForm{margin-top:16px} :where(:root.tall) #nameForm .field,:where(:root.tall) #authForm .field{min-height:52px}
     :where(:root.tall) .wgo,:where(:root.tall) .wbtns .btn{min-height:54px}
-    :where(:root.tall) .wring{width:min(96cqw,96cqh);height:min(96cqw,96cqh)} :where(:root.tall) .wmap{width:min(88cqw,89cqh);height:min(88cqw,89cqh)} :where(:root.tall) .wpet{width:min(64cqw,62cqh);height:min(64cqw,62cqh)}
+    :where(:root.tall) .wring{width:min(96cqw,96cqh);height:min(96cqw,96cqh)} :where(:root.tall) .wmap{width:min(100cqw,100cqh);height:min(100cqw,100cqh)} :where(:root.tall) .wpet{width:min(64cqw,62cqh);height:min(64cqw,62cqh)}
   
   /* 키 낮은 폰 */
   @media (max-height:600px){
@@ -623,7 +623,7 @@
 <nav class="tabbar"><button type="button" class="on" aria-current="page"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.6 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"/></svg><span>키우기</span></button><button type="button" data-walk="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="8.5" cy="15.5" rx="2.6" ry="3.6"/><ellipse cx="15.5" cy="8.5" rx="2.6" ry="3.6"/><path d="M7.2 21h2.6M14.2 14h2.6"/></svg><span>산책</span><i class="frBadge wkBadge" hidden>!</i></button><button type="button" data-open="book"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5Z"/></svg><span>도감</span></button><button type="button" data-fr="1"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.3"/><path d="M3 19.5c.6-3.3 3-5 6-5s5.4 1.7 6 5"/><path d="M15.5 5.4a3.2 3.2 0 0 1 0 6.2M17.6 14.7c1.9.6 3.1 2.2 3.4 4.8"/></svg><span>친구</span><i class="frBadge" hidden></i></button><button type="button" data-open="opt"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M6 18l1.6-1.6M16.4 7.6 18 6"/></svg><span>설정</span></button></nav>
   </section>
 
-  <p class="ver">레이즈 · 판 21</p>
+  <p class="ver">레이즈 · 판 22</p>
 </div>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -681,6 +681,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=19"></script>
+<script type="module" src="js/main.js?v=20"></script>
 </body>
 </html>
