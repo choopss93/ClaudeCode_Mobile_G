@@ -5,7 +5,10 @@
  * 받아 두었다가 바이트 그대로 넘긴다 — `POST /api/raise/map {z:14, x, y}`. 폰은 자리가 아니라 타일 번호만 보낸다.
  * 푸는 것은 레이즈의 `readTile` · `rings` 를 그대로 쓴다.
  *
- * 한 타일 → 층마다 메시 하나: 땅 위 평면(공원 · 물 · 길)과 건물(실제 높이 render_height 로 세운 상자).
+ * 한 타일 → 층마다 메시 하나: 땅 위 평면(공원 · 물 · 물가 · 인도 · 연석 · 보행로 · 자전거길 · 차도 · 차선 · 횡단보도)과
+ * 건물(실제 높이 render_height 로 세운 상자) · 다리 옆면과 난간 · 가게 차양. 나무 · 벤치 · 버스 정류장은 InstancedMesh.
+ * 지도에 있는 것: 길 종류 · 다리 · 하천 · 풀밭 · 숲 · 버스 정류장 · 가게(이름 · 종류). 지도에 없어서 규칙으로 놓는 것:
+ * 인도(길 종류에 따른 폭) · 차선 · 횡단보도(차도 셋 이상이 만나는 교차로) · 가로수 · 공원 나무 · 벤치(공원 산책로 옆).
  * 타일 둘레의 겹침(버퍼)은 잘라 낸다 — 이웃 타일과 같은 면이 겹치면 깜빡이고, 건물이 두 번 선다.
  * 평면 층은 깊이를 쓰지 않고 그리는 차례(renderOrder)로만 쌓는다 — 땅 · 공원 · 물 · 길을 몇 cm 씩 띄워도
  * 멀리서는 깜빡이기 때문이다. 위에서 내려다보는 카메라라 건물이 그 위에 그려져도 어긋나지 않는다.
@@ -14,11 +17,12 @@ import * as THREE from 'three';
 import { readTile, rings } from '../../../raise/js/map.js?v=5';
 
 export const Z = 14, N = 1 << Z;
-const LAYERS = new Set(['building', 'transportation', 'park', 'landcover', 'landuse', 'water', 'waterway', 'housenumber']);
-const SKIP = new Set(['rail', 'transit', 'ferry', 'aerialway', 'raceway', 'pier', 'bridge']);
+const LAYERS = new Set(['building', 'transportation', 'park', 'landcover', 'landuse', 'water', 'waterway', 'housenumber', 'poi']);
+const SKIP = new Set(['rail', 'transit', 'ferry', 'aerialway', 'raceway', 'pier']);
 const GREEN_LC = new Set(['grass', 'wood', 'forest', 'park', 'meadow', 'scrub', 'wetland', 'farmland']);
 const GREEN_LU = new Set(['pitch', 'playground', 'cemetery', 'stadium', 'garden', 'park']);
 const ROAD_W = { motorway: 16, trunk: 14, primary: 12, secondary: 10, tertiary: 8, minor: 6, service: 4, track: 3, path: 2.2 };
+const SIDE_W = { trunk: 3, primary: 3.5, secondary: 3, tertiary: 2.5 };     // 인도 폭 (한쪽, m) — 골목(minor)에는 인도가 없다
 // 밀키한 파스텔 — 건물 벽 (지붕은 조금 밝게)
 const BLD = ['#E9E1F7', '#F6E6D6', '#DDEFF2', '#F3E0E6', '#E6F0DF', '#EFEAE0', '#DCE4F5', '#F5EEDB'];
 
@@ -110,11 +114,72 @@ function ribbon(pos, col, line, w, y, rgb){
     pushTri(pos, col, a, b, c, rgb); pushTri(pos, col, a, c, d, rgb);
   }
 }
-function mesh(pos, col, mat, order){
+/** 끝을 늘이지 않는 띠 (차선 · 점선) */
+function strip(pos, col, line, w, rgb){
+  const h = w / 2;
+  for (let i = 0; i + 1 < line.length; i++){
+    const [x0, z0] = line[i], [x1, z1] = line[i + 1], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz);
+    if (L < 0.01) continue;
+    const nx = -dz / L * h, nz = dx / L * h;
+    pushTri(pos, col, [x0 + nx, 0, z0 + nz], [x0 - nx, 0, z0 - nz], [x1 - nx, 0, z1 - nz], rgb);
+    pushTri(pos, col, [x0 + nx, 0, z0 + nz], [x1 - nx, 0, z1 - nz], [x1 + nx, 0, z1 + nz], rgb);
+  }
+}
+/** 세운 벽 한 장 (x0,z0)→(x1,z1), 높이 y0~y1 */
+function wall(pos, col, x0, z0, x1, z1, y0, y1, rgb){
+  pushTri(pos, col, [x0, y0, z0], [x1, y0, z1], [x1, y1, z1], rgb);
+  pushTri(pos, col, [x0, y0, z0], [x1, y1, z1], [x0, y1, z0], rgb);
+}
+/** 선을 옆으로 d 만큼 옮긴다 (왼쪽이 +) */
+function offsetLine(line, d){
+  const out = [];
+  for (let i = 0; i < line.length; i++){
+    let nx = 0, nz = 0;
+    for (const j of [i - 1, i]){
+      if (j < 0 || j + 1 >= line.length) continue;
+      const dx = line[j + 1][0] - line[j][0], dz = line[j + 1][1] - line[j][1], L = Math.hypot(dx, dz) || 1;
+      nx += -dz / L; nz += dx / L;
+    }
+    const L = Math.hypot(nx, nz) || 1;
+    out.push([line[i][0] + nx / L * d, line[i][1] + nz / L * d]);
+  }
+  return out;
+}
+/** 선을 on 만큼 긋고 off 만큼 띄운 토막들로 */
+function dashes(line, on, off){
+  const out = []; let cur = null, t = 0;
+  for (let i = 0; i + 1 < line.length; i++){
+    const [x0, z0] = line[i], [x1, z1] = line[i + 1], L = Math.hypot(x1 - x0, z1 - z0);
+    let s = 0;
+    while (s < L){
+      const ph = t % (on + off), drawing = ph < on, left = drawing ? on - ph : on + off - ph, step = Math.min(left, L - s);
+      const a = [x0 + (x1 - x0) * s / L, z0 + (z1 - z0) * s / L], b = [x0 + (x1 - x0) * (s + step) / L, z0 + (z1 - z0) * (s + step) / L];
+      if (drawing){ if (!cur){ cur = [a]; out.push(cur); } cur.push(b); } else cur = null;
+      s += step; t += step;
+    }
+  }
+  return out.filter(p => p.length > 1);
+}
+/** 선을 따라 every 마다 (x, z, 방향) */
+function along(line, every, start){
+  const out = []; let t = 0, next = start;
+  for (let i = 0; i + 1 < line.length; i++){
+    const [x0, z0] = line[i], [x1, z1] = line[i + 1], L = Math.hypot(x1 - x0, z1 - z0);
+    while (next <= t + L && L > 0){ const f = (next - t) / L; out.push([x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, (x1 - x0) / L, (z1 - z0) / L]); next += every; }
+    t += L;
+  }
+  return out;
+}
+function mesh(pos, col, mat, order, uv){
   if (!pos.length) return null;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (uv){       // 무늬는 세상 좌표로 깐다 — 타일 사이에서 끊기지 않는다
+    const a = new Float32Array(pos.length / 3 * 2);
+    for (let i = 0, j = 0; i < pos.length; i += 3, j += 2){ a[j] = pos[i] / uv; a[j + 1] = pos[i + 2] / uv; }
+    g.setAttribute('uv', new THREE.BufferAttribute(a, 2));
+  }
   g.computeVertexNormals();
   g.computeBoundingSphere();
   const m = new THREE.Mesh(g, mat);
@@ -122,73 +187,309 @@ function mesh(pos, col, mat, order){
   m.matrixAutoUpdate = false;
   return m;
 }
+const pip = (p, x, z) => {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++){
+    const [xi, zi] = p[i], [xj, zj] = p[j];
+    if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c;
+  }
+  return c;
+};
+const bboxOf = p => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [x, z] of p){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return [x0, z0, x1, z1]; };
+function mulberry(seed){ let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-// 땅 위 평면은 빛을 받지 않는다 — 모두 수평이라 음영이 없고, 색이 그대로 나와야 밀키하다
-const flatMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, depthWrite: false });
+/* ─── 땅 무늬 (잔디 · 보도블럭 · 아스팔트 · 물결) — 캔버스로 한 번 그린다. 회색조라 꼭짓점 색이 물들인다 ─── */
+function canvasTex(size, draw){
+  if (typeof document === 'undefined') return null;          // 노드 검사
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); draw(g, size, mulberry(size * 7 + draw.length));
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const gray = v => `rgb(${v},${v},${v})`;
+const TEX = {
+  grass: canvasTex(256, (g, n, r) => {
+    g.fillStyle = gray(236); g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 1600; i++){
+      const x = r() * n, y = r() * n, l = 3 + r() * 6;
+      g.strokeStyle = gray(r() < 0.5 ? 255 : 212); g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - 0.5) * 3, y - l); g.stroke();
+    }
+  }),
+  pave: canvasTex(256, (g, n, r) => {     // 보도블럭 — 엇갈린 벽돌
+    const bw = 64, bh = 32;
+    for (let row = 0; row < n / bh; row++) for (let k = -1; k < n / bw + 1; k++){
+      const x = k * bw + (row % 2 ? bw / 2 : 0), y = row * bh;
+      g.fillStyle = gray(232 + (r() * 20 | 0)); g.fillRect(x, y, bw, bh);
+      g.strokeStyle = gray(206); g.lineWidth = 3; g.strokeRect(x, y, bw, bh);
+    }
+  }),
+  asphalt: canvasTex(256, (g, n, r) => {
+    g.fillStyle = gray(244); g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 3500; i++){ g.fillStyle = gray(r() < 0.5 ? 255 : 226); g.fillRect(r() * n, r() * n, 2, 2); }
+  }),
+  water: canvasTex(256, (g, n, r) => {
+    g.fillStyle = gray(238); g.fillRect(0, 0, n, n);
+    g.strokeStyle = gray(255); g.lineWidth = 3;
+    for (let i = 0; i < 26; i++){
+      const y = r() * n, x = r() * n, l = 30 + r() * 50;
+      g.beginPath(); for (let s = 0; s <= l; s += 4) g.lineTo(x + s, y + Math.sin(s / 7) * 2.2); g.stroke();
+    }
+  })
+};
+for (const t of [TEX.grass, TEX.pave, TEX.asphalt, TEX.water]) if (t) t.needsUpdate = true;
+/** 물결을 천천히 흘린다 (main.js 가 매 프레임) */
+export function tickCity(t){ if (TEX.water) TEX.water.offset.set(t * 0.012, t * 0.007); }
+
+const flatOf = map => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, depthWrite: false, map });
+const MAT = { park: flatOf(TEX.grass), water: flatOf(TEX.water), pave: flatOf(TEX.pave), road: flatOf(TEX.asphalt), plain: flatOf(null) };
 const bldMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const C = {
-  park: new THREE.Color('#BFE6C4'), wood: new THREE.Color('#A9DBB2'), water: new THREE.Color('#BCD8FA'),
-  road: new THREE.Color('#FFFFFF'), major: new THREE.Color('#FFF4D6'), path: new THREE.Color('#EFE6DA')
+  park: new THREE.Color('#C8EDC8'), wood: new THREE.Color('#AEDDB4'), water: new THREE.Color('#B6D6FA'), bank: new THREE.Color('#E2DCD2'),
+  road: new THREE.Color('#E1DEE6'), side: new THREE.Color('#F7E7DC'), curb: new THREE.Color('#FFFFFF'),
+  path: new THREE.Color('#F2EADF'), cycle: new THREE.Color('#F2CFC6'),
+  yellow: new THREE.Color('#F6CF5E'), white: new THREE.Color('#FFFFFF'),
+  fascia: new THREE.Color('#D9D4E8'), rail: new THREE.Color('#F4F2FA')
 };
 const hash = (x, z) => { let h = Math.imul(Math.round(x * 7) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(Math.round(z * 7), 0xc2b2ae35); h ^= h >>> 13; return (h >>> 0); };
 
+/* ─── 나무 · 벤치 · 버스 정류장 — 모양은 모든 타일이 나눠 쓰고, 타일마다 InstancedMesh 하나씩 ─── */
+function merge(parts){     // [[geometry, x, y, z]] → 하나 (색 없는 모양)
+  const pos = [], nor = [];
+  for (const [g0, x, y, z] of parts){
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    g.translate(x, y, z);
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const GEO = {
+  trunk: new THREE.CylinderGeometry(0.1, 0.16, 1, 6).translate(0, 0.5, 0),
+  round: new THREE.DodecahedronGeometry(1, 0),      // 각진 낮은 폴리 — 한 타일에 나무가 수천 그루라 가볍게
+  cone: new THREE.ConeGeometry(0.85, 2.3, 7).translate(0, 0.6, 0),
+  benchWood: merge([[box(1.6, 0.07, 0.42), 0, 0.45, 0], [box(1.6, 0.34, 0.05), 0, 0.72, -0.21]]),
+  benchLeg: merge([[box(0.06, 0.45, 0.4), -0.68, 0.225, 0], [box(0.06, 0.45, 0.4), 0.68, 0.225, 0], [box(0.06, 0.4, 0.06), -0.68, 0.7, -0.21], [box(0.06, 0.4, 0.06), 0.68, 0.7, -0.21]]),
+  shelter: merge([[box(3.4, 0.14, 1.7), 0, 2.55, 0.1], [box(0.1, 2.5, 0.1), -1.6, 1.25, -0.65], [box(0.1, 2.5, 0.1), 1.6, 1.25, -0.65], [box(0.1, 2.5, 0.1), -1.6, 1.25, 0.8], [box(0.1, 2.5, 0.1), 1.6, 1.25, 0.8]]),
+  glass: merge([[box(3.2, 1.9, 0.05), 0, 1.3, -0.7]]),
+  pole: merge([[box(0.08, 2.6, 0.08), 0, 1.3, 0], [box(0.5, 0.5, 0.05), 0, 2.6, 0]])
+};
+const lam = c => new THREE.MeshLambertMaterial({ color: c });
+const PMAT = {
+  trunk: lam('#C9A585'), crown: new THREE.MeshLambertMaterial({ color: '#FFFFFF' }), benchWood: lam('#E8C39C'), benchLeg: lam('#A7ACC2'),
+  shelter: lam('#9FC2F2'), glass: new THREE.MeshLambertMaterial({ color: '#E3F0FB', transparent: true, opacity: 0.55 }), pole: lam('#7FA9E8')
+};
+const CROWN = ['#A3DCA3', '#B8E5A4', '#93D2A6', '#ACE0BC', '#C6E8A2', '#9BD7B5'].map(c => new THREE.Color(c));
+function instanced(geo, mat, mats, colors){
+  if (!mats.length) return null;
+  const m = new THREE.InstancedMesh(geo, mat, mats.length);
+  mats.forEach((x, i) => m.setMatrixAt(i, x));
+  if (colors) colors.forEach((c, i) => m.setColorAt(i, c));
+  m.userData.shared = true;     // 모양은 나눠 쓴다 — 타일을 치울 때 지우지 않는다
+  m.renderOrder = 10;
+  m.computeBoundingSphere();
+  return m;
+}
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+const mat4 = (x, y, z, ry, sx, sy, sz) => _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(0, ry, 0)), _s.set(sx, sy, sz)).clone();
+
+/* ─── 매장 (지도의 가게 점 → 건물 벽의 차양 · 간판) ─── */
+const NO_SIGN = new Set(['bus', 'bicycle_rental', 'entrance', 'park', 'parking', 'information', 'gate', 'pitch', 'playground', 'toilets', 'shelter',
+  'telephone', 'waste_basket', 'recycling', 'bicycle_parking', 'railway', 'golf', 'basketball', 'art_gallery', 'aerialway', 'ferry_terminal', 'harbor']);
+const ICON = { cafe: '☕', restaurant: '🍴', fast_food: '🍔', bakery: '🥐', ice_cream: '🍦', bar: '🍺', beer: '🍺', alcohol_shop: '🍷',
+  shop: '🛍️', convenience: '🏪', grocery: '🛒', butcher: '🥩', florist: '💐', jewelry: '💍', pet: '🐾', veterinary: '🐾', stationery: '✏️',
+  mobile_phone: '📱', clothing_store: '👕', hairdresser: '✂️', beauty: '💅', bank: '🏦', pharmacy: '💊', hospital: '🏥', doctors: '🩺', dentist: '🦷',
+  post: '📮', library: '📚', school: '🏫', college: '🎓', town_hall: '🏛️', police: '🚓', fire_station: '🚒', cinema: '🎬', theatre: '🎭',
+  lodging: '🏨', fuel: '⛽', car: '🚗', office: '🏢', place_of_worship: '⛪', sports_centre: '🏋️', museum: '🏛️', laundry: '🧺', music: '🎵' };
+const SHOP_COL = cls => /cafe|bakery|ice_cream/.test(cls) ? '#D9B48F' : /restaurant|fast_food|bar|beer|alcohol/.test(cls) ? '#F5A48C'
+  : /convenience|grocery|butcher/.test(cls) ? '#7FD0B2' : /hairdresser|beauty|florist|jewelry/.test(cls) ? '#F3A7C8'
+  : /pharmacy|hospital|doctors|dentist|veterinary/.test(cls) ? '#8FD3A2' : /bank|office|post|town_hall|police|fire_station|library|school/.test(cls) ? '#9DA9EA'
+  : '#F2C46D';
+
 /**
- * 타일 하나 → { group, blds } — blds 는 부딪힘에 쓰는 건물 바닥 [{ p: [[x,z]…], b: [x0,z0,x1,z1] }]
+ * 타일 하나 → { group, blds, shops } — blds 는 부딪힘에 쓰는 바닥 [{ p: [[x,z]…], b: [x0,z0,x1,z1], top }]
+ * (나무 · 벤치 · 난간처럼 카메라를 막지 않는 것은 top 0). shops 는 간판을 달 자리 (main.js 가 가까운 것만 그린다).
  * toXY(lat, lng) → [x(동쪽 m), z(남쪽 m)]
  */
 export function buildTile(buf, tx, ty, toXY){
   const L = readTile(buf, LAYERS);
   const group = new THREE.Group();
   const blds = [];
-  const segs = [];       // 길 토막 [x0, z0, x1, z1, 반폭] — 지번 집을 길 위에 세우지 않으려고
+  const props = [];      // 작은 부딪힘 (나무 줄기 · 벤치 · 난간 · 정류장)
+  const segs = [];       // 길 토막 [x0, z0, x1, z1, 인도까지 반폭, 차도 반폭, 차가 다니나]
+  const roads = [];      // 차도 { line, wd, sw, cls, bridge } — 교차로 · 가로수
+  const paths = [];      // 보행로 { line, sub }
   const hn = [];         // 지번(주소) 점 — 건물이 그려지지 않은 자리를 채운다
   const keepOut = [];    // 집을 채우지 않을 땅 (공원 · 물 · 학교 · 운동장 …)
-  const P = { park: [[], []], water: [[], []], road: [[], []], path: [[], []], major: [[], []], bld: [[], []] };
+  const greens = [];     // 나무를 심을 풀밭 · 숲 { outer, holes, dense }
+  const waters = [];     // 물 (나무 · 벤치를 두지 않는다)
+  const pois = [];       // 가게 · 정류장 점
+  const P = {};
+  for (const k of ['park', 'water', 'bank', 'side', 'curb', 'path', 'cycle', 'road', 'mark', 'cross', 'bld']) P[k] = [[], []];
   function addBld(q, top, bot){
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, cx = 0, cz = 0;
     for (const [x, z] of q.outer){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; cx += x; cz += z; }
     cx /= q.outer.length; cz /= q.outer.length;
     const base = new THREE.Color(BLD[hash(cx, cz) % BLD.length]);
-    const wall = base.clone().multiplyScalar(0.94), roof = base.clone().lerp(new THREE.Color('#FFFFFF'), 0.35);
+    const wl = base.clone().multiplyScalar(0.94), roof = base.clone().lerp(new THREE.Color('#FFFFFF'), 0.35);
     for (const ring of [q.outer, ...q.holes]){
       for (let i = 0; i < ring.length; i++){
         const [xa, za] = ring[i], [xb, zb] = ring[(i + 1) % ring.length];
-        pushTri(P.bld[0], P.bld[1], [xa, bot, za], [xb, bot, zb], [xb, top, zb], wall);
-        pushTri(P.bld[0], P.bld[1], [xa, bot, za], [xb, top, zb], [xa, top, za], wall);
+        wall(P.bld[0], P.bld[1], xa, za, xb, zb, bot, top, wl);
       }
     }
     flat(P.bld[0], P.bld[1], q, top, roof);
     if (bot < 2) blds.push({ p: q.outer, b: [x0, z0, x1, z1], top });   // 떠 있는 건물(다리 밑 등)은 지나갈 수 있다
   }
-  /**
-   * 지번 집 — OpenStreetMap 에 건물 모양이 아직 안 그려진 동네가 많다 (도곡2동 주민센터 둘레의 낮은 집들).
-   * 주소 점은 있으니, 건물이 없는 주소 점마다 작은 집(가로 8~11m · 2~5층)을 세운다. 가장 가까운 길과 나란히 돌리고,
-   * 길에서 조금 물러 세우고, 이미 있는 건물 · 앞서 세운 집과 겹치면 세우지 않는다. 모양은 자리로 정해져 누구에게나 같다.
-   */
+  const addProp = (x, z, hw, hd = hw, ry = 0) => {        // 돌린 작은 네모
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const p = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => [x + a * c + b * s, z - a * s + b * c]);
+    props.push({ p, b: bboxOf(p), top: 0 });
+  };
+
+  // 타일 좌표 → 미터
+  const [ax, az] = toXY(latOf(ty), lngOf(tx)), [bx, bz] = toXY(latOf(ty + 1), lngOf(tx + 1));
+  for (const name in L){
+    const { extent: E, feats } = L[name];
+    const sx = (bx - ax) / E, sz = (bz - az) / E;
+    const w = ([x, y]) => [ax + x * sx, az + y * sz];
+    for (const ft of feats){
+      const g = ft.tags, cls = g.class;
+      if (name === 'transportation'){
+        if (g.brunnel === 'tunnel' || (g.layer | 0) < 0) continue;
+        if (ft.type === 3){          // 다리 면 (보행 다리 등) — 보도블럭 바닥 + 옆면
+          if (cls !== 'bridge') continue;
+          for (const q0 of polygons(ft.geom, E)){
+            const q = { outer: q0.outer.map(w), holes: q0.holes.map(h => h.map(w)) };
+            flat(P.side[0], P.side[1], q, 0, C.side);
+            for (let i = 0; i < q.outer.length; i++){ const [xa, za] = q.outer[i], [xb, zb] = q.outer[(i + 1) % q.outer.length]; wall(P.bld[0], P.bld[1], xa, za, xb, zb, -1.8, 0.05, C.fascia); }
+          }
+          continue;
+        }
+        if (ft.type !== 2 || SKIP.has(cls)) continue;
+        const wd = ROAD_W[cls] || 5, sw = SIDE_W[cls] || 0, bridge = g.brunnel === 'bridge';
+        const isPath = cls === 'path' || cls === 'track';
+        for (const r of rings(ft.geom)) for (const piece of clipLine(pairs(r), E)){
+          const line = piece.map(w);
+          if (isPath){
+            const cyc = g.subclass === 'cycleway';
+            ribbon(...(cyc ? P.cycle : P.path), line, cyc ? 2.6 : wd, 0, cyc ? C.cycle : C.path);
+            paths.push({ line, sub: g.subclass || '' });
+          } else {
+            if (sw){ ribbon(...P.side, line, wd + sw * 2, 0, C.side); ribbon(...P.curb, line, wd + 0.5, 0, C.curb); }
+            ribbon(...P.road, line, wd, 0, C.road);
+            roads.push({ line, wd, sw, cls, bridge, oneway: !!g.oneway });
+          }
+          for (let i = 0; i + 1 < line.length; i++) segs.push([line[i][0], line[i][1], line[i + 1][0], line[i + 1][1], wd / 2 + sw, wd / 2, !isPath]);
+          if (bridge){       // 다리 — 옆면(물 위로 두께가 보이게)과 난간, 난간은 지나가지 못한다
+            const e = wd / 2 + sw + 0.1;
+            for (const side of [e, -e]){
+              const o = offsetLine(line, side);
+              for (let i = 0; i + 1 < o.length; i++){
+                const [x0, z0] = o[i], [x1, z1] = o[i + 1];
+                wall(P.bld[0], P.bld[1], x0, z0, x1, z1, -1.8, 0.05, C.fascia);
+                wall(P.bld[0], P.bld[1], x0, z0, x1, z1, 0.05, 1.0, C.rail);
+                const L2 = Math.hypot(x1 - x0, z1 - z0);
+                if (L2 > 0.2) addProp((x0 + x1) / 2, (z0 + z1) / 2, L2 / 2, 0.12, -Math.atan2(z1 - z0, x1 - x0));
+              }
+            }
+          }
+        }
+        continue;
+      }
+      if (name === 'waterway'){
+        if (ft.type !== 2) continue;
+        for (const r of rings(ft.geom)) for (const piece of clipLine(pairs(r), E)) ribbon(...P.water, piece.map(w), /river|canal/.test(cls) ? 14 : 3, 0, C.water);
+        continue;
+      }
+      if (name === 'housenumber' || name === 'poi'){
+        if (ft.type !== 1) continue;
+        for (const r of rings(ft.geom)) if (r[0] >= 0 && r[0] < E && r[1] >= 0 && r[1] < E){
+          const [x, z] = w([r[0], r[1]]);
+          if (name === 'housenumber'){ hn.push([x, z]); continue; }
+          const nm = g['name:ko'] || g.name || g.name_int || '';
+          if (cls === 'bus' || g.subclass === 'bus_stop') pois.push({ bus: 1, x, z });
+          else if (nm && !NO_SIGN.has(cls)) pois.push({ x, z, cls, name: nm });
+        }
+        continue;
+      }
+      if (ft.type !== 3) continue;
+      const raw = polygons(ft.geom, E);
+      const polys = raw.map(q => ({ outer: q.outer.map(w), holes: q.holes.map(h => h.map(w)) }));
+      if (name === 'building'){
+        if (g.hide_3d) continue;
+        const top = Math.max(3, +g.render_height || 8), bot = Math.max(0, +g.render_min_height || 0);
+        for (const q of polys) addBld(q, top, bot);
+        continue;
+      }
+      if (!(name === 'landuse' && /residential|commercial|retail/.test(cls))) for (const q of polys) keepOut.push(q.outer);
+      if (name === 'water'){
+        polys.forEach((q, i) => {
+          flat(...P.water, q, 0, C.water); waters.push(q.outer);
+          // 물가 돌 — 타일 가장자리를 따라 잘린 변은 진짜 물가가 아니라서 뺀다
+          for (const ring of [raw[i].outer, ...raw[i].holes]) for (let k = 0; k < ring.length; k++){
+            const a = ring[k], b = ring[(k + 1) % ring.length];
+            const edge = (a[0] <= 0 && b[0] <= 0) || (a[0] >= E && b[0] >= E) || (a[1] <= 0 && b[1] <= 0) || (a[1] >= E && b[1] >= E);
+            if (!edge) strip(...P.bank, [w(a), w(b)], 2.2, C.bank);
+          }
+        });
+        continue;
+      }
+      if (name === 'park' || (name === 'landcover' && GREEN_LC.has(cls)) || (name === 'landuse' && GREEN_LU.has(cls))){
+        const woody = /wood|forest/.test(cls);
+        for (const q of polys){
+          flat(...P.park, q, 0, woody ? C.wood : C.park);
+          if (name !== 'landuse') greens.push({ ...q, dense: woody });       // 운동장 · 놀이터에는 나무를 심지 않는다
+        }
+      }
+    }
+  }
+
+  /* 가까운 길 찾기 — 32m 칸 (둘레 한 칸까지 본다) */
+  const G = 32, sg = new Map(), sk = (i, j) => i + '_' + j;
+  for (const s of segs){
+    const i0 = Math.floor(Math.min(s[0], s[2]) / G), i1 = Math.floor(Math.max(s[0], s[2]) / G);
+    const j0 = Math.floor(Math.min(s[1], s[3]) / G), j1 = Math.floor(Math.max(s[1], s[3]) / G);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++){ const k = sk(i, j); (sg.get(k) || sg.set(k, []).get(k)).push(s); }
+  }
+  /** mode: 'house' 인도 바깥까지 · 'road' 길 면(차도 · 보행로) · 'drive' 차도만 → { d(가장자리까지), ux, uz(길 방향), px, pz(길에서 이 점 쪽) } */
+  const near = (x, z, mode = 'house') => {
+    let best = null;
+    const ci = Math.floor(x / G), cj = Math.floor(z / G);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of sg.get(sk(i, j)) || []){
+      if (mode === 'drive' && !s[6]) continue;
+      const [ax2, az2, bx2, bz2] = s, h = mode === 'house' ? s[4] : s[5];
+      const dx = bx2 - ax2, dz = bz2 - az2, L2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax2) * dx + (z - az2) * dz) / L2));
+      const qx = ax2 + dx * t, qz = az2 + dz * t, dd = Math.hypot(x - qx, z - qz), d = dd - h;
+      if (!best || d < best.d){ const L = Math.sqrt(L2); best = { d, ux: dx / L, uz: dz / L, px: dd ? (x - qx) / dd : 0, pz: dd ? (z - qz) / dd : 0 }; }
+    }
+    return best;
+  };
+  const blk = createBlocker();            // 이 타일의 건물 (지번 집 포함) — 나무 · 벤치가 건물 안에 서지 않게
+  blk.add(blds.map(b => ({ ...b })), 'osm');
+  const wat = createBlocker();
+  wat.add(waters.map(p => ({ p, b: bboxOf(p) })), 'w');
+  const free = (x, z, r) => !blk.blocked(x, z, r) && !wat.contains(x, z);
+
+  fillAddresses();
+  markings();
+  const nodes = crossings();
+  const shops = anchorShops();
+  furnish();
+  // 처음 설 만한 자리 — 인도 위 (가게 앞 · 길가가 보이게). main.js 가 장소에서 가장 가까운 것을 고른다
+  const spots = [];
+  for (const r of roads) if (r.sw && !r.bridge) for (const [x, z] of along(offsetLine(r.line, r.wd / 2 + r.sw * 0.3), 25, 10)) spots.push([x, z]);
+
   function fillAddresses(){
     if (!segs.length) return;
-    const G = 24, sg = new Map(), sk = (i, j) => i + '_' + j;
-    for (const sgm of segs){
-      const i0 = Math.floor(Math.min(sgm[0], sgm[2]) / G), i1 = Math.floor(Math.max(sgm[0], sgm[2]) / G);
-      const j0 = Math.floor(Math.min(sgm[1], sgm[3]) / G), j1 = Math.floor(Math.max(sgm[1], sgm[3]) / G);
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++){ const k = sk(i, j); (sg.get(k) || sg.set(k, []).get(k)).push(sgm); }
-    }
-    const near = (x, z) => {        // → { d(길 가장자리까지), ux, uz(길 방향), px, pz(길에서 이 점 쪽) }
-      let best = null;
-      const ci = Math.floor(x / G), cj = Math.floor(z / G);
-      for (let i = ci - 2; i <= ci + 2; i++) for (let j = cj - 2; j <= cj + 2; j++) for (const [ax, az, bx, bz, h] of sg.get(sk(i, j)) || []){
-        const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
-        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
-        const qx = ax + dx * t, qz = az + dz * t, dd = Math.hypot(x - qx, z - qz), d = dd - h;
-        if (!best || d < best.d){ const L = Math.sqrt(L2); best = { d, ux: dx / L, uz: dz / L, px: dd ? (x - qx) / dd : 0, pz: dd ? (z - qz) / dd : 0 }; }
-      }
-      return best;
-    };
-    const local = createBlocker();
-    local.add(blds.map(b => ({ ...b })), 'osm');
     // 빈 블록 채우기 — 주소 점만으로는 성기다. 길가 15m 칸마다 한 채씩 (공원 · 물 · 학교 등과 높은 아파트 둘레는 빼고)
     const out = createBlocker();
-    out.add(keepOut.map(p => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const [x, z] of p){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return { p, b: [x0, z0, x1, z1] }; }), 'out');
+    out.add(keepOut.map(p => ({ p, b: bboxOf(p) })), 'out');
     const T = 30, tall = new Set();
     for (const b of blds) if (b.top >= 18)
       for (let i = Math.floor(b.b[0] / T) - 1; i <= Math.floor(b.b[2] / T) + 1; i++) for (let j = Math.floor(b.b[1] / T) - 1; j <= Math.floor(b.b[3] / T) + 1; j++) tall.add(i + '_' + j);
@@ -198,83 +499,235 @@ export function buildTile(buf, tx, ty, toXY){
       const h = hash(gx, gz), x = gx + ((h & 15) - 7.5) * 0.4, z = gz + (((h >>> 4) & 15) - 7.5) * 0.4;
       if (tall.has(Math.floor(x / T) + '_' + Math.floor(z / T))) continue;
       const n = near(x, z);
-      if (!n || n.d > 30 || out.blocked(x, z, 4)) continue;
+      if (!n || n.d > 30 || out.contains(x, z)) continue;     // 큰 다각형(숲 · 학교)이라 가운데 한 점만 본다
       fill.push([x, z]);
     }
-    for (let [x, z] of hn.concat(fill)){
+    // 가게 점에도 집을 — 가게가 있는 자리에 건물이 없으면 간판을 달 데가 없다
+    const shopPts = pois.filter(p => !p.bus).map(p => [p.x, p.z]);
+    for (let [x, z] of shopPts.concat(hn, fill)){
+      if (blk.blocked(x, z, 3)) continue;        // 이미 건물 안(이나 바로 곁)이면 — 길 쪽으로 밀다 진짜 건물 앞을 막는다
       const hh = hash(x, z);
       const wd = 8 + (hh % 4), dp = 8 + ((hh >>> 3) % 3), top = 6 + 3 * ((hh >>> 6) % 4);
       const n = near(x, z);
       let ux = 1, uz = 0;
       if (n && n.d < 40){
         ux = n.ux; uz = n.uz;
-        const need = dp / 2 + 1.5;                // 길 가장자리에서 1.5m 물러선다
+        const need = dp / 2 + 1.5;                // 인도 가장자리에서 1.5m 물러선다
         if (n.d < need){ x += n.px * (need - n.d); z += n.pz * (need - n.d); }
         const again = near(x, z);
         if (again && again.d < dp / 2 + 0.5) continue;      // 길 사이에 끼었다
       }
+      if (wat.contains(x, z)) continue;
       const vx = -uz, vz = ux, a = wd / 2, b = dp / 2;
       const outer = [[x - ux * a - vx * b, z - uz * a - vz * b], [x + ux * a - vx * b, z + uz * a - vz * b], [x + ux * a + vx * b, z + uz * a + vz * b], [x - ux * a + vx * b, z - uz * a + vz * b]];
-      if (local.blocked(x, z, Math.min(a, b)) || outer.some(([px, pz]) => local.blocked(px, pz, 0.3))) continue;
+      if (blk.blocked(x, z, Math.min(a, b)) || outer.some(([px, pz]) => blk.blocked(px, pz, 0.3))) continue;
+      if (out.contains(x, z) || outer.some(([px, pz]) => out.contains(px, pz))) continue;     // 물 · 공원 · 학교 땅에 걸치면 짓지 않는다
       const before = blds.length;
       addBld({ outer, holes: [] }, top, 0);
-      local.add([{ ...blds[before] }], 'hn');
+      blk.add([{ ...blds[before] }], 'hn');
     }
   }
-  // 타일 좌표 → 미터 (타일 안에서는 선형으로 어림한다 — 2km 한 장에서 어긋남은 몇 cm)
-  const [ax, az] = toXY(latOf(ty), lngOf(tx)), [bx, bz] = toXY(latOf(ty + 1), lngOf(tx + 1));
-  for (const name in L){
-    const { extent: E, feats } = L[name];
-    const sx = (bx - ax) / E, sz = (bz - az) / E;
-    const w = ([x, y]) => [ax + x * sx, az + y * sz];
-    for (const ft of feats){
-      const g = ft.tags, cls = g.class;
-      if (name === 'transportation'){
-        if (ft.type !== 2 || SKIP.has(cls) || g.brunnel === 'tunnel') continue;
-        const wd = ROAD_W[cls] || 5;
-        const to = wd >= 10 ? P.major : wd <= 3 ? P.path : P.road;
-        for (const r of rings(ft.geom)) for (const piece of clipLine(pairs(r), E)){
-          const line = piece.map(w);
-          ribbon(to[0], to[1], line, wd, 0, wd >= 10 ? C.major : wd <= 3 ? C.path : C.road);
-          for (let i = 0; i + 1 < line.length; i++) segs.push([line[i][0], line[i][1], line[i + 1][0], line[i + 1][1], wd / 2]);
+
+  /** 차선 — 가운데 노란 실선(넓은 길은 겹선), 넓은 길은 흰 점선으로 차로를 가른다 */
+  function markings(){
+    for (const r of roads){
+      if (r.wd < 8) continue;
+      if (!r.oneway){
+        if (r.wd >= 12) for (const o of [0.22, -0.22]) strip(...P.mark, offsetLine(r.line, o), 0.2, C.yellow);
+        else strip(...P.mark, r.line, 0.28, C.yellow);
+      }
+      if (r.wd >= 10) for (const o of r.oneway ? [0] : [r.wd / 4, -r.wd / 4]) for (const d of dashes(offsetLine(r.line, o), 3, 5)) strip(...P.mark, d, 0.18, C.white);
+    }
+  }
+
+  /** 교차로 횡단보도 — 차도 셋 이상이 만나는 꼭짓점의 각 갈래에 줄무늬 */
+  function crossings(){
+    const at = new Map();
+    roads.forEach((r, li) => r.line.forEach(([x, z], vi) => {
+      const k = x.toFixed(2) + ',' + z.toFixed(2);
+      (at.get(k) || at.set(k, []).get(k)).push([li, vi]);
+    }));
+    const out = [];
+    for (const occ of at.values()){
+      const arms = [];
+      for (const [li, vi] of occ){
+        const r = roads[li];
+        if (r.bridge) continue;
+        if (vi > 0) arms.push({ r, vi, dir: -1 });
+        if (vi < r.line.length - 1) arms.push({ r, vi, dir: 1 });
+      }
+      if (arms.length < 3) continue;
+      const [nx, nz] = arms[0].r.line[arms[0].vi];
+      const maxW = Math.max(...arms.map(a => a.r.wd));
+      let rad = 0;
+      for (const a of arms){
+        const reach = Math.max(...arms.filter(b => b !== a).map(b => b.r.wd / 2 + b.r.sw)) + 1;
+        rad = Math.max(rad, reach);
+        if (!(a.r.wd >= 8 || (a.r.wd >= 6 && maxW >= 10))) continue;
+        const c = walkFrom(a.r.line, a.vi, a.dir, reach + 1.6);
+        if (!c) continue;
+        const [cx, cz, tx2, tz2] = c, axx = -tz2, azz = tx2;
+        const W = a.r.wd - 0.8, n = Math.floor(W / 1.0), pad = (W - n * 1.0) / 2;
+        for (let k = 0; k < n; k++){
+          const o = -W / 2 + pad + 0.25 + k + 0.25;
+          const p = (s, t) => [cx + axx * (o + s) + tx2 * t, 0, cz + azz * (o + s) + tz2 * t];
+          pushTri(...P.cross, p(-0.25, -1.5), p(0.25, -1.5), p(0.25, 1.5), C.white);
+          pushTri(...P.cross, p(-0.25, -1.5), p(0.25, 1.5), p(-0.25, 1.5), C.white);
         }
-        continue;
+        // 정지선
+        const s0 = walkFrom(a.r.line, a.vi, a.dir, reach + 4.0);
+        if (s0){ const [sx0, sz0, ux0, uz0] = s0; strip(...P.mark, [[sx0 - uz0 * W / 2, sz0 + ux0 * W / 2], [sx0 + uz0 * W / 2, sz0 - ux0 * W / 2]], 0.4, C.white); }
       }
-      if (name === 'waterway'){
-        if (ft.type !== 2) continue;
-        for (const r of rings(ft.geom)) for (const piece of clipLine(pairs(r), E)) ribbon(P.water[0], P.water[1], piece.map(w), /river|canal/.test(cls) ? 14 : 3, 0, C.water);
-        continue;
-      }
-      if (name === 'housenumber'){
-        if (ft.type !== 1) continue;
-        for (const r of rings(ft.geom)) if (r[0] >= 0 && r[0] < E && r[1] >= 0 && r[1] < E) hn.push(w([r[0], r[1]]));
-        continue;
-      }
-      if (ft.type !== 3) continue;
-      const polys = polygons(ft.geom, E).map(q => ({ outer: q.outer.map(w), holes: q.holes.map(h => h.map(w)) }));
-      if (name === 'building'){
-        if (g.hide_3d) continue;
-        const top = Math.max(3, +g.render_height || 8), bot = Math.max(0, +g.render_min_height || 0);
-        for (const q of polys) addBld(q, top, bot);
-        continue;
-      }
-      if (!(name === 'landuse' && /residential|commercial|retail/.test(cls))) for (const q of polys) keepOut.push(q.outer);
-      let to = null, color = null;
-      if (name === 'water'){ to = P.water; color = C.water; }
-      else if (name === 'park' || (name === 'landcover' && GREEN_LC.has(cls)) || (name === 'landuse' && GREEN_LU.has(cls))){
-        to = P.park; color = /wood|forest/.test(cls) ? C.wood : C.park;
-      }
-      if (!to) continue;
-      for (const q of polys) flat(to[0], to[1], q, 0, color);
+      out.push([nx, nz, rad + 3]);
     }
+    return out;
   }
-  fillAddresses();
-  // 그리는 차례: 땅(0) → 공원(1) → 물(2) → 보행로(3) → 길(4) → 큰길(5) → 건물(10)
-  for (const [k, o] of [['park', 1], ['water', 2], ['path', 3], ['road', 4], ['major', 5]]){
-    const m = mesh(P[k][0], P[k][1], flatMat, o); if (m){ m.position.y = 0.02 * o; m.updateMatrix(); group.add(m); }
+  function walkFrom(line, vi, dir, d){        // 꼭짓점 vi 에서 dir 쪽으로 d 만큼 간 자리 [x, z, 방향 x, 방향 z]
+    let t = 0;
+    for (let i = vi; i + dir >= 0 && i + dir < line.length; i += dir){
+      const [x0, z0] = line[i], [x1, z1] = line[i + dir], L = Math.hypot(x1 - x0, z1 - z0);
+      if (t + L >= d + 1.5 && L > 0){ const f = (d - t) / L; return [x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, (x1 - x0) / L, (z1 - z0) / L]; }
+      t += L;
+    }
+    return null;
+  }
+
+  /** 가게 점 → 가장 가까운 건물 벽 (차양은 지금 짓고, 간판 자리는 main.js 로) */
+  function anchorShops(){
+    const CG = 20, bg = new Map();
+    for (const b of blds) for (let i = Math.floor(b.b[0] / CG); i <= Math.floor(b.b[2] / CG); i++) for (let j = Math.floor(b.b[1] / CG); j <= Math.floor(b.b[3] / CG); j++){
+      const k = sk(i, j); (bg.get(k) || bg.set(k, []).get(k)).push(b);
+    }
+    const out = [], used = new Map(); let nid = 0;
+    for (const s of pois){
+      if (s.bus) continue;
+      let best = null;
+      const ci = Math.floor(s.x / CG), cj = Math.floor(s.z / CG);
+      const cands = new Set();
+      for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const b of bg.get(sk(i, j)) || []) cands.add(b);
+      let inB = null;
+      for (const b of cands) if (pip(b.p, s.x, s.z)){ inB = b; break; }
+      for (const b of inB ? [inB] : cands){
+        const p = b.p;
+        for (let k = 0; k < p.length; k++){
+          const [x0, z0] = p[k], [x1, z1] = p[(k + 1) % p.length], dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz;
+          if (L2 < 6.25) continue;           // 2.5m 보다 짧은 벽에는 달지 않는다
+          const t = Math.max(0.1, Math.min(0.9, ((s.x - x0) * dx + (s.z - z0) * dz) / L2));
+          const fx = x0 + dx * t, fz = z0 + dz * t, d = Math.hypot(s.x - fx, s.z - fz);
+          // 길 쪽 벽을 고른다 — 같은 거리면 길에 가까운 벽
+          const rd = near(fx, fz, 'road'), score = d + (rd ? Math.max(0, rd.d) * 0.6 : 20);
+          if (!best || score < best.score) best = { score, d, b, k, fx, fz, dx, dz, L: Math.sqrt(L2) };
+        }
+      }
+      if (!best || (!inB && best.d > 14)) continue;
+      let nx = -best.dz / best.L, nz = best.dx / best.L;
+      if (pip(best.b.p, best.fx + nx * 0.3, best.fz + nz * 0.3)){ nx = -nx; nz = -nz; }
+      // 같은 벽 같은 자리에 이미 간판이 있으면 위층으로
+      if (best.b.id === undefined) best.b.id = nid++;
+      const key = best.b.id + ':' + best.k, list = used.get(key) || used.set(key, []).get(key);
+      const lv = list.filter(q => Math.hypot(q[0] - best.fx, q[1] - best.fz) < 3.4).length;
+      list.push([best.fx, best.fz]);
+      let y = 3.55 + lv * 1.5;
+      if (y + 0.45 > best.b.top) { if (lv) continue; y = Math.max(1.7, best.b.top - 0.6); }
+      const wdt = Math.min(3.6, best.L - 0.4), col = SHOP_COL(s.cls);
+      if (!lv && best.b.top >= 4){        // 1층 차양 — 벽에서 비스듬히 내민 천 + 앞 술
+        const ux = best.dx / best.L, uz = best.dz / best.L, h = Math.min(3.2, best.L - 0.4) / 2, c = new THREE.Color(col);
+        const A = [best.fx - ux * h, 3.0, best.fz - uz * h], B = [best.fx + ux * h, 3.0, best.fz + uz * h];
+        const Cc = [B[0] + nx * 1.0, 2.6, B[2] + nz * 1.0], D = [A[0] + nx * 1.0, 2.6, A[2] + nz * 1.0];
+        pushTri(...P.bld, A, B, Cc, c); pushTri(...P.bld, A, Cc, D, c);
+        const w2 = c.clone().lerp(new THREE.Color('#FFFFFF'), 0.5);
+        pushTri(...P.bld, D, Cc, [Cc[0], 2.35, Cc[2]], w2); pushTri(...P.bld, D, [Cc[0], 2.35, Cc[2]], [D[0], 2.35, D[2]], w2);
+      }
+      out.push({ x: best.fx + nx * 0.14, z: best.fz + nz * 0.14, y, nx, nz, w: wdt, name: s.name, icon: ICON[s.cls] || '🏬', col });
+    }
+    return out;
+  }
+
+  /** 가로수 · 공원 나무 · 벤치 · 버스 정류장 */
+  function furnish(){
+    const T = { trunk: [], round: [], cone: [], rc: [], cc: [], bw: [], bl: [], sh: [], gl: [], po: [] };
+    const taken = new Set();      // 2m 칸 — 나무끼리 · 벤치와 겹치지 않게
+    const isTaken = (x, z) => { const i = Math.round(x / 2), j = Math.round(z / 2); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (taken.has((i + a) + '_' + (j + b))) return true; return false; };
+    const nearNode = (x, z) => nodes.some(([nx, nz, r]) => (x - nx) ** 2 + (z - nz) ** 2 < r * r);
+    const tree = (x, z, h, cr, cone, seed) => {
+      T.trunk.push(mat4(x, 0, z, 0, 1, h * (cone ? 0.35 : 0.55), 1));
+      taken.add(Math.round(x / 2) + '_' + Math.round(z / 2));
+      const col = CROWN[seed % CROWN.length];
+      if (cone){ T.cone.push(mat4(x, h * 0.35, z, seed, cr, h * 0.42, cr)); T.cc.push(col); }
+      else { T.round.push(mat4(x, h * 0.55 + cr * 0.55, z, seed, cr, cr * 0.85, cr)); T.rc.push(col); }
+      addProp(x, z, 0.22);
+    };
+    // 가로수 — 인도가 있는 길, 9m 마다 양쪽 (교차로 · 다리 · 건물 · 물 · 다른 길 위는 빼고)
+    let n = 0;
+    for (const r of roads){
+      if (r.sw < 2.5 || r.bridge) continue;
+      for (const side of [1, -1]){
+        const o = offsetLine(r.line, side * (r.wd / 2 + r.sw * 0.6));
+        for (const [x, z] of along(o, 9, 4.5)){
+          if (n > 1800) break;
+          if (nearNode(x, z) || !free(x, z, 1.2)) continue;
+          const rd = near(x, z, 'road'); if (rd && rd.d < 0.5) continue;
+          const h = hash(x, z); tree(x, z, 6 + (h % 3), 1.5 + (h % 5) * 0.12, false, h); n++;
+        }
+      }
+    }
+    // 벤치 — 공원 안 산책로 옆, 30m 마다 번갈아
+    const gb = createBlocker(); gb.add(greens.map(q => ({ p: q.outer, b: bboxOf(q.outer) })), 'g');
+    const benchAt = (x, z, ry) => { taken.add(Math.round(x / 2) + '_' + Math.round(z / 2)); T.bw.push(mat4(x, 0, z, ry, 1, 1, 1)); T.bl.push(mat4(x, 0, z, ry, 1, 1, 1)); addProp(x, z, 0.85, 0.3, ry); };
+    let nb = 0;
+    for (const p of paths){
+      if (/cycleway|steps/.test(p.sub)) continue;
+      along(p.line, 30, 12).forEach(([x0, z0, ux, uz], i) => {
+        if (nb > 400) return;
+        const sd = i % 2 ? 1 : -1, x = x0 - uz * 1.9 * sd, z = z0 + ux * 1.9 * sd;
+        if (!gb.contains(x, z) || !free(x, z, 1.0)) return;
+        const rd = near(x, z, 'road'); if (rd && rd.d < 0.35) return;
+        benchAt(x, z, Math.atan2(uz * sd, -ux * sd)); nb++;     // 앞(+Z)이 산책로 쪽
+      });
+    }
+    // 버스 정류장 — 지도의 정류장 점을 가장 가까운 차도 가장자리로, 차도를 보게
+    for (const s of pois){
+      if (!s.bus) continue;
+      const rd = near(s.x, s.z, 'drive'); if (!rd || rd.d > 25) continue;
+      const x = s.x + rd.px * (1.6 - rd.d), z = s.z + rd.pz * (1.6 - rd.d);
+      if (blk.blocked(x, z, 1.2)) continue;
+      const ry = Math.atan2(-rd.px, -rd.pz);         // 앞(+Z)이 차도 쪽
+      T.sh.push(mat4(x, 0, z, ry, 1, 1, 1)); T.gl.push(mat4(x, 0, z, ry, 1, 1, 1));
+      const c = Math.cos(ry), sn = Math.sin(ry);
+      T.bw.push(mat4(x - sn * 0.35, 0, z - c * 0.35, ry, 1, 1, 1)); T.bl.push(mat4(x - sn * 0.35, 0, z - c * 0.35, ry, 1, 1, 1));
+      T.po.push(mat4(x + c * 2.2 + sn * 0.6, 0, z - sn * 2.2 + c * 0.6, ry, 1, 1, 1));
+      addProp(x - sn * 0.6, z - c * 0.6, 1.7, 0.2, ry);
+    }
+    // 공원 · 숲 나무 — 넓이에 맞춰 (숲은 빽빽이, 풀밭은 성기게), 길 · 벤치 · 건물 · 물 위는 빼고
+    let nt = 0;
+    for (const q of greens){
+      const bb = bboxOf(q.outer), area = Math.abs(area2(q.outer)) / 2;
+      let want = Math.min(400, Math.floor(area / (q.dense ? 55 : 240)));
+      const rnd = mulberry(hash(bb[0], bb[1]));
+      for (let k = 0; k < want * 3 && want > 0 && nt < 2600; k++){
+        const x = bb[0] + rnd() * (bb[2] - bb[0]), z = bb[1] + rnd() * (bb[3] - bb[1]);
+        if (!pip(q.outer, x, z) || q.holes.some(h => pip(h, x, z))) continue;
+        const rd = near(x, z, 'road'); if (rd && rd.d < 1.6) continue;
+        if (isTaken(x, z) || !free(x, z, 2)) continue;
+        const h = hash(x, z), cone = q.dense && (h & 1);
+        tree(x, z, 4.5 + (h % 5), 1.4 + (h % 7) * 0.16, cone, h); want--; nt++;
+      }
+    }
+    for (const m of [
+      instanced(GEO.trunk, PMAT.trunk, T.trunk), instanced(GEO.round, PMAT.crown, T.round, T.rc), instanced(GEO.cone, PMAT.crown, T.cone, T.cc),
+      instanced(GEO.benchWood, PMAT.benchWood, T.bw), instanced(GEO.benchLeg, PMAT.benchLeg, T.bl),
+      instanced(GEO.shelter, PMAT.shelter, T.sh), instanced(GEO.glass, PMAT.glass, T.gl), instanced(GEO.pole, PMAT.pole, T.po)
+    ]) if (m) group.add(m);
+  }
+
+  // 그리는 차례: 땅(0) → 공원 → 물 → 물가 → 인도 → 연석 → 보행로 · 자전거길 → 차도 → 차선 → 횡단보도 → (그림자) → 건물(10)
+  const LAY = [['park', 1, MAT.park, 4], ['water', 2, MAT.water, 9], ['bank', 3, MAT.plain], ['side', 4, MAT.pave, 2.2], ['curb', 5, MAT.plain],
+    ['path', 6, MAT.pave, 2.2], ['cycle', 6, MAT.road, 6], ['road', 7, MAT.road, 6], ['mark', 8, MAT.plain], ['cross', 8.5, MAT.plain]];
+  for (const [k, o, mt, uv] of LAY){
+    const m = mesh(P[k][0], P[k][1], mt, o, uv); if (m) group.add(m);
   }
   const b = mesh(P.bld[0], P.bld[1], bldMat, 10); if (b) group.add(b);
-  return { group, blds, nb: blds.length };
+  return { group, blds: blds.concat(props), shops, spots, nb: blds.length };
 }
 
 /* ─── 부딪힘: 건물 바닥을 16m 칸에 나눠 둔다 ─── */
@@ -332,5 +785,5 @@ export function createBlocker(){
       for (let k = 0; k < 8; k++){ const a = k * Math.PI / 4; if (inside(x + Math.cos(a) * rr, z + Math.sin(a) * rr)) return true; }
     return false;
   }
-  return { add, drop, blocked, heightAt };
+  return { add, drop, blocked, heightAt, contains: inside };
 }

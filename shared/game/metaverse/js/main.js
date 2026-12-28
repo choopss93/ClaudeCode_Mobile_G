@@ -10,8 +10,8 @@
  */
 import * as THREE from 'three';
 import { createControls } from '../../world/js/controls.js?v=2026-12-09a';
-import { buildTile, createBlocker, tileOf } from './city.js?v=m1';
-import { createSlime, R } from './slime.js?v=m1';
+import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m2';
+import { createSlime, R } from './slime.js?v=m2';
 import { trackPresence } from '../../../js/presence.js?v=p2';
 
 const $ = s => document.querySelector(s);
@@ -62,9 +62,17 @@ let busy = false, placeTag = 0, needFree = false;
 const toXY = (lat, lng) => [(lng - origin.lng) * origin.kx, (origin.lat - lat) * 110540];
 const toLL = (x, z) => [origin.lat - z / 110540, origin.lng + x / origin.kx];
 
+/** 타일 치우기 — 나무 · 벤치 모양은 모든 타일이 나눠 쓰므로(userData.shared) 지우지 않는다 */
+function dropTile(k, t){
+  if (t.group){
+    scene.remove(t.group);
+    t.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
+  }
+  blocker.drop(k); tiles.delete(k);
+}
 function clearTiles(){
-  for (const [k, t] of tiles){ if (t.group){ scene.remove(t.group); t.group.traverse(o => o.geometry && o.geometry.dispose()); } blocker.drop(k); }
-  tiles.clear();
+  for (const [k, t] of [...tiles]) dropTile(k, t);
+  for (const s of signs){ s.mesh.visible = false; s.shop = null; }
 }
 function setPlace(p){
   placeTag++;
@@ -89,8 +97,7 @@ async function load(){
   for (const [k, t] of tiles){
     const [x, y] = k.split('_').map(Number);
     if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) > KEEP && t.st !== 'load'){
-      if (t.group){ scene.remove(t.group); t.group.traverse(o => o.geometry && o.geometry.dispose()); }
-      blocker.drop(k); tiles.delete(k);
+      dropTile(k, t);
     }
   }
   const want = [];
@@ -114,7 +121,7 @@ async function load(){
       try { built = buildTile(buf, w.x, w.y, toXY); } catch (e){ console.warn('tile', e); throw Object.assign(e, { built: true }); }
       scene.add(built.group);
       blocker.add(built.blds, w.k);
-      tiles.set(w.k, { st: 'ok', at: performance.now(), group: built.group });
+      tiles.set(w.k, { st: 'ok', at: performance.now(), group: built.group, shops: built.shops, spots: built.spots });
       ok = true;
     } else why = res.status === 429 ? '잠시 뒤에 이어서 불러올게요' : '지도를 받지 못했어요';
   } catch (e){ console.warn('map', e); why = e && e.built ? '이 칸의 지도를 짓지 못했어요' : '지도 서버에 닿지 못했어요'; }
@@ -126,8 +133,15 @@ async function load(){
   status(ok ? (want.length > 1 ? `지도를 불러오는 중… ${loading}` : '') : why);
   setTimeout(load, ok ? 40 : 5000);
 }
-/** 시작 자리 — 둘레 5m 가 트인 가장 가까운 자리로 (건물 틈에 끼면 카메라가 바짝 붙어 아무것도 안 보인다) */
+/** 시작 자리 — 장소에서 가장 가까운 인도 위 (도곡2동 주민센터처럼 블록 안쪽이면 골목 사이에 끼어 길이 안 보인다).
+ *  인도가 120m 안에 없으면 둘레 5m 가 트인 가장 가까운 자리 (건물 틈에 끼면 카메라가 바짝 붙어 아무것도 안 보인다) */
 function freeSpot(){
+  let best = null;
+  for (const t of tiles.values()) if (t.spots) for (const [x, z] of t.spots){
+    const d = x * x + z * z;
+    if (d < 120 * 120 && (!best || d < best[0]) && !blocker.blocked(x, z, 0.8)) best = [d, x, z];
+  }
+  if (best){ me.x = best[1]; me.z = best[2]; return; }
   for (const need of [5, 3, R]){
     if (!blocker.blocked(me.x, me.z, need)) return;
     for (let r = 2; r < 200; r += 2) for (let k = 0; k < 24; k++){
@@ -157,8 +171,57 @@ function fit(){
 }
 new ResizeObserver(fit).observe(canvas);
 
+/* ─── 가게 간판 — 지도의 가게 이름을 건물 벽에. 글씨 그림이 무거워서 슬라임 가까운 것(SIGN_R 안 SIGN_N 개)만 그린다 ─── */
+const SIGN_N = 40, SIGN_R = 130;
+const signs = [];
+for (let i = 0; i < SIGN_N; i++){
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 112;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 112 / 512), new THREE.MeshBasicMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2 }));
+  mesh.visible = false; mesh.renderOrder = 11;
+  scene.add(mesh);
+  signs.push({ cv, tex, mesh, shop: null });
+}
+function drawSign(s, shop){
+  const g = s.cv.getContext('2d'), W = 512, H = 112;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#FFFFFF'; g.beginPath(); g.roundRect(0, 0, W, H, 18); g.fill();
+  g.fillStyle = shop.col; g.beginPath(); g.roundRect(0, 0, W, H, 18); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.88)'; g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 12); g.fill();
+  g.fillStyle = shop.col; g.beginPath(); g.arc(58, H / 2, 38, 0, Math.PI * 2); g.fill();
+  g.textBaseline = 'middle'; g.textAlign = 'center';
+  g.font = '44px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.fillText(shop.icon, 58, H / 2 + 3);
+  let fs = 50; const max = W - 132;
+  g.fillStyle = '#2E2A4F'; g.textAlign = 'left';
+  do { g.font = `800 ${fs}px Pretendard,"Apple SD Gothic Neo","Noto Sans KR",sans-serif`; fs -= 2; } while (g.measureText(shop.name).width > max && fs > 22);
+  let t = shop.name; while (g.measureText(t).width > max && t.length > 1) t = t.slice(0, -1);
+  if (t !== shop.name) t = t.slice(0, -1) + '…';
+  g.fillText(t, 112, H / 2 + 2);
+  s.tex.needsUpdate = true;
+}
+function placeSigns(){
+  const near = [];
+  for (const t of tiles.values()) if (t.shops) for (const sh of t.shops){
+    const d = (sh.x - me.x) ** 2 + (sh.z - me.z) ** 2;
+    if (d < SIGN_R * SIGN_R) near.push([d, sh]);
+  }
+  near.sort((a, b) => a[0] - b[0]);
+  const want = new Set(near.slice(0, SIGN_N).map(n => n[1]));
+  for (const s of signs) if (s.shop && !want.has(s.shop)){ s.shop = null; s.mesh.visible = false; }
+  const shown = new Set(signs.map(s => s.shop));
+  for (const sh of want){
+    if (shown.has(sh)) continue;
+    const s = signs.find(x => !x.shop); if (!s) break;
+    s.shop = sh; drawSign(s, sh);
+    s.mesh.position.set(sh.x, sh.y, sh.z);
+    s.mesh.rotation.set(0, Math.atan2(sh.nx, sh.nz), 0);
+    s.mesh.scale.setScalar(sh.w);
+    s.mesh.visible = true;
+  }
+}
+
 /* ─── 매 프레임 ─── */
-let last = performance.now(), loadAt = 0, camDist = 7;
+let last = performance.now(), loadAt = 0, signAt = 0, camDist = 7;
 function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -200,6 +263,8 @@ function frame(now){
   camera.position.set(tx + Math.sin(yaw) * Math.cos(p) * dist, ty + Math.sin(p) * dist, tz + Math.cos(yaw) * Math.cos(p) * dist);
   camera.lookAt(tx, ty, tz);
   if (now - loadAt > 700){ loadAt = now; load(); }
+  if (now - signAt > 400){ signAt = now; placeSigns(); }
+  tickCity(now / 1000);
   renderer.render(scene, camera);
 }
 

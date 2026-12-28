@@ -76,7 +76,7 @@ export function createSlime(color = '#8FE3CF'){
     new THREE.MeshBasicMaterial({ color: '#4A4F6A', transparent: true, opacity: 0.22, depthWrite: false })
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.renderOrder = 8;
+  shadow.renderOrder = 9;      // 땅 위 평면(횡단보도 8.5)보다 뒤, 건물(10)보다 앞
   group.add(shadow);
 
   let t = 0, hop = 0, blinkAt = 2, land = 0, wasAir = false;
