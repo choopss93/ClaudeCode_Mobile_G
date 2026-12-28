@@ -74,7 +74,7 @@ export function readTile(buf, want){
   return out;
 }
 /** 모양 명령 → 고리(선)들 [[x, y, x, y …], …] (타일 좌표) */
-function rings(geom){
+export function rings(geom){   // 메타버셜 월드(shared/game/metaverse)도 쓴다
   const out = []; let cur = null, x = 0, y = 0;
   for (let i = 0; i < geom.length;){
     const c = geom[i++], cmd = c & 7, n = c >> 3;

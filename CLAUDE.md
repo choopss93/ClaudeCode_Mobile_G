@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 1 | `design/` | 아토믹 디자인 · **매번 확인용** |
 | 2 | `my/` | MY (개인) — `my/admin/` 어드민 · `my/front/` 프론트 |
-| 3 | `shared/` | 공용 (공유 서비스) — **Metaversal Studio** 첫 화면 · 계정 · 캐릭터 → `shared/game/world/` 무지개 정원, `shared/game/poker/` Memory Poker, `shared/game/tower/` Tower 13, `shared/game/sunday/` 어메이징 선데이, `shared/game/lucky/` Lucky 주사위, `shared/game/spot/` 틀린그림찾기, `shared/game/wall/` Pass the Wall · **Studio 와 별개**: `shared/raise/` 레이즈 (계정도 따로 — 뿌리의 `raise.js`) |
+| 3 | `shared/` | 공용 (공유 서비스) — **Metaversal Studio** 첫 화면 · 계정 · 캐릭터 → `shared/game/world/` 무지개 정원, `shared/game/poker/` Memory Poker, `shared/game/tower/` Tower 13, `shared/game/sunday/` 어메이징 선데이, `shared/game/lucky/` Lucky 주사위, `shared/game/spot/` 틀린그림찾기, `shared/game/wall/` Pass the Wall, `shared/game/metaverse/` 메타버셜 월드 · **Studio 와 별개**: `shared/raise/` 레이즈 (계정도 따로 — 뿌리의 `raise.js`) |
 | 4 | `etc/` | 기타 (임시) |
 
 ## 1번은 "확인하고 작업하는" 자리
@@ -151,8 +151,8 @@
   - 메뉴의 '캐릭터 꾸미기' 는 캐릭터를 만든 뒤에만 보인다.
   - **메뉴는 갈래 셋이다** (사용자 요청) — Metaversal Studio › **META WORLD** › 무지개 정원,
     Metaversal Studio › **META PROJECT** › Memory Poker · Tower 13 · 어메이징 선데이 · Lucky 주사위 · 틀린그림찾기 · Pass the Wall,
-    Metaversal Studio › **METAVERSAL WORLD**(메타버셜 월드, `#metaverse`) — 아직 비어 있다 (사용자 요청: '준비 중' 화면만).
-    `items` 가 비면 목록 자리에 점선 카드 '준비 중이에요'(`.soon`, 누를 수 없음)를 그린다. 캐릭터 자리는 비운다. 첫 메뉴에는 갈래만 두고,
+    Metaversal Studio › **METAVERSAL WORLD**(메타버셜 월드, `#metaverse`) › 메타버셜 월드 (`game/metaverse/`, 아래 절).
+    갈래의 `items` 가 비면 목록 자리에 점선 카드 '준비 중이에요'(`.soon`, 누를 수 없음)를 그린다. 캐릭터 자리는 비운다. 첫 메뉴에는 갈래만 두고,
     누르면 그 갈래의 목록 화면(`#cat`, `openCat`)이 열린다. 목록은 `studio.js` 의 `CATS`
     한 곳 — 게임을 더할 때 그 갈래에 한 줄. 갈래 이름은 영어 철자 그대로.
   - 목록 화면은 주소에 `#world` · `#project` 를 단다. 게임의 '뒤로' 가 그리로 돌아온다
@@ -1465,6 +1465,39 @@
 - 고친 뒤에는 `index.html` 의 `main.js?v=` · `glass.css?v=` · `.ver`, 그리고 `main.js` 안의 `rules.js?v=` · `art.js?v=` (그 안의 `species.js?v=`) · `friends.js?v=`,
   `friends.js` 안의 `battle.js?v=`, `walk.js?v=` · `items.js?v=` · `walk.js` 안의 `map.js?v=` 를 같이 올린다 (`friends.js` · `walk.js` 의 `art.js` · `rules.js` · `items.js` 판 번호는
   `main.js` · `art.js` 와 같게 — 다르면 모듈이 둘이 된다).
+
+## 메타버셜 월드 (`shared/game/metaverse/`)
+
+- 사용자 요청: **"실제 우리가 살고 있는 곳들의 지도를 기반으로 맵을 구성하고, 캐릭터 하나가 돌아다닐 수 있으면 된다. 캐릭터는 원형 슬라임."**
+  Studio › METAVERSAL WORLD 갈래의 방 하나. 혼자 돌아다니는 곳이다 (접속 · 점수 없음). `base.css` 를 안 쓰는 독립 화면 (무지개 정원처럼).
+- **처음 자리는 서울 강남구 도곡2동** (사용자 요청 — '리얼 맵은 도곡2동을 기준으로'). 좌표는 지도 자료의 `도곡2동주민센터`(town_hall)
+  37.48367, 127.04648 — `main.js` 의 `PLACES` 맨 앞. 오른쪽 위 📍 칩 → 장소 창(광화문 · 강남역 · 여의도 · 잠실 · 해운대 · 송도 · 제주 · **내 위치**).
+  고른 곳은 `localStorage['metaverse.place']`. 내 위치는 기기 안에서만 쓰고 서버에는 타일 번호(약 2km 칸)만 간다.
+- **지도 자료는 레이즈 산책 지도와 같은 길** — `POST /api/raise/map {z:14,x,y}` (raise.js 의 `walkMap`, OpenFreeMap 벡터 타일을 받아 금고에 30일).
+  로그인 없이 쓴다. 푸는 것은 `shared/raise/js/map.js` 의 `readTile` · `rings` 를 그대로 들여온다 (`rings` 는 이것 때문에 export 했다).
+  **'© OpenFreeMap · © OpenStreetMap' (`#credit`) 은 이용 조건 — 빼지 말 것.**
+- 3D 짓기는 `js/city.js` 의 `buildTile` — 타일 하나 → 층마다 메시 하나. 장소를 (0,0) 으로 둔 미터 좌표, 위가 북쪽(−Z) · 오른쪽이 동쪽(+X).
+  - 땅 · 공원 · 물 · 보행로 · 길 · 큰길은 **깊이를 쓰지 않는 평면**을 그리는 차례(`renderOrder` 0~5)로만 쌓는다 (몇 cm 띄우는 것으로는 멀리서 깜빡인다).
+    빛을 받지 않는 `MeshBasic` — 수평이라 음영이 없고 색이 그대로 나와야 밀키하다. 건물은 그 뒤(10)에 Lambert.
+  - 타일 둘레의 겹침(버퍼)은 **잘라 낸다** (`clipPoly` · `clipLine`) — 안 자르면 이웃 타일과 같은 면이 겹쳐 깜빡이고 건물이 두 번 선다.
+  - 건물은 `render_height` · `render_min_height` 그대로 (실제 높이, 1:1). 색은 자리 해시로 고른 파스텔 (`BLD`).
+  - **OSM 에 건물이 안 그려진 동네가 많다** (도곡2동 주민센터 둘레의 낮은 집들이 통째로 비어 있었다). 그래서 `fillAddresses` 가 채운다:
+    ① 주소 점(`housenumber` 층)마다 작은 집, ② 길가 15m 칸마다 한 채 — 가로 8~11m · 2~5층, 가장 가까운 길과 나란히, 길 가장자리에서 1.5m 물러서,
+    OSM 건물 · 앞서 세운 집과 겹치면 안 세운다. 공원 · 물 · 학교 · 운동장 등(`keepOut` — residential · commercial · retail 말고 모든 땅 쓰임)과
+    18m 넘는 건물(아파트) 둘레 30m 칸은 비운다. 모양은 자리 해시로 정해져 누구에게나 같다. **채운 집은 실제 건물 모양이 아니다** (사용자에게 알렸다).
+  - three r160 의 빛 세기는 예전의 π 배 기준이다 — 반구빛 2.6 · 해 2.2. 1.4 쯤으로 두었더니 건물이 잿빛이었다.
+- **부딪힘** — `createBlocker` 가 건물 바닥을 16m 칸에 나눠 둔다. `blocked(x, z, r)` (가운데와 둘레 여덟 점, r 이 크면 r/2 도), `heightAt` (그 자리 건물 높이).
+  막히면 한 축으로 미끄러진다. 시작 자리는 **둘레 5m 가 트인** 가장 가까운 곳 (`freeSpot`) — 건물 틈에 끼면 카메라가 바짝 붙는다.
+  카메라와 슬라임 사이에 건물이 있으면 카메라를 그 앞으로 당긴다 (안 그러면 건물 속에서 회색 벽만 보였다).
+- 타일은 슬라임 둘레 380m(`LOAD_R`) 안의 것을 가까운 것부터 하나씩 받고, 지금 타일에서 한 칸 넘게 먼 것은 치운다 (`KEEP`).
+- **슬라임** (`js/slime.js`) — 아래가 살짝 퍼진 물방울. **색은 진하고 탁하게(불투명한 빛깔), 뒤의 배경은 뿌옇게 흐려 비친다** (사용자 요청) —
+  `MeshPhysicalMaterial` 의 `transmission` + `roughness` (젖빛 유리) · `attenuationColor` · `clearcoat`. 눈 · 볼 · 입은 불투명하고 **몸 겉에** 둔다
+  (몸 안에 들면 흐려 보인다 — 입이 그랬다). 걸으면 통통 튀며 납작 · 길쭉, 서 있으면 숨 쉬기, 뛰면 길쭉 → 내려앉으며 납작, 가끔 깜빡.
+  검사는 줄무늬 상자 앞에 슬라임 하나를 두고 찍어 본다.
+- 조작은 무지개 정원의 `controls.js` 를 그대로 (조이스틱 · 화면 끌기 · 휠/두 손가락 · WASD) + 점프(`#jumpBtn` · Space).
+- 검사: 이 환경은 OpenFreeMap 에 못 닿는다 — **배포된 주소의 `/api/raise/map` 으로 진짜 타일을 받아 두고** `page.route` 에 물린다
+  (`**/api/**` 를 먼저, 지도 길을 나중에 등록할 것 — Playwright 는 나중 것이 먼저 받는다). 위에서 내려다본 그림은 직교 카메라로 타일만 그려 본다.
+- 고친 뒤에는 `index.html` 의 `main.js?v=` 와 장소 창의 '판 m…' 을 같이 올린다 (`city.js` · `slime.js` 는 `main.js` 안의 `?v=`).
 
 ## 기술 제약
 

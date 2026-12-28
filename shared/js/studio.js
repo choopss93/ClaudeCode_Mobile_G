@@ -404,7 +404,9 @@ const CATS = {
     { href: 'game/wall/', ic: '🧱', icStyle: 'background:linear-gradient(135deg,#E8C99A,#C99566 55%,#8A5A3C);color:#141414', name: 'Pass the Wall', desc: '벽으로 막고 피해서 먼저 건너가기 · 팀전' }
   ] },
   // 새 갈래 — 안은 아직 비어 있다 (사용자 요청: '준비 중' 화면만). 방을 더할 때 items 에 한 줄.
-  metaverse: { label: 'METAVERSAL WORLD', name: '메타버셜 월드', sub: '새로 여는 메타버스 공간', ic: '🌐', icStyle: 'background:linear-gradient(135deg,#7FD3FF,#8B7CF6 55%,#F28BD0);color:#fff', items: [] }
+  metaverse: { label: 'METAVERSAL WORLD', name: '메타버셜 월드', sub: '실제 지도로 지은 거리를 돌아다녀요', ic: '🌐', icStyle: 'background:linear-gradient(135deg,#7FD3FF,#8B7CF6 55%,#F28BD0);color:#fff', items: [
+    { href: 'game/metaverse/', ic: '🫧', icStyle: 'background:linear-gradient(135deg,#9FE8D6,#7FD3FF 55%,#B9A9FF)', name: '메타버셜 월드', desc: '실제 지도 위를 슬라임으로 돌아다녀요' }
+  ] }
 };
 const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let catKey = '';

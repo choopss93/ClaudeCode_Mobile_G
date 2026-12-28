@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>메타버셜 월드</title>
+<meta name="description" content="실제 지도 위를 동그란 슬라임으로 돌아다녀요.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#CFE7FA">
+<meta property="og:title" content="메타버셜 월드">
+<meta property="og:description" content="실제 지도 위를 동그란 슬라임으로 돌아다녀요.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Metaversal Studio">
+<meta property="og:url" content="https://claudecode-mobile-g.choopss93.workers.dev/shared/game/metaverse/">
+<meta property="og:image" content="https://claudecode-mobile-g.choopss93.workers.dev/shared/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+  /* 무지개 정원처럼 base.css 를 쓰지 않는 독립 화면 — 숨긴 요소가 클릭을 가로채지 않게 */
+  [hidden]{display:none!important}
+  :root{--ink:#2B2A3A;--muted:#6B6A80;--card:rgba(255,255,255,.86);--line:rgba(43,42,58,.12);--accent:#8B7CF6}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{position:fixed;inset:0;overflow:hidden;background:#CFE7FA;color:var(--ink);
+    font-family:'IBM Plex Sans KR',system-ui,sans-serif;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  button{font:inherit;color:inherit;cursor:pointer}
+
+  /* 머리 줄 — 뒤로 · 장소 */
+  #hud{position:fixed;z-index:5;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;
+    padding:calc(10px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) 0 calc(12px + env(safe-area-inset-left,0px));pointer-events:none}
+  #hud > *{pointer-events:auto}
+  .chip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);
+    background:var(--card);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 3px 12px rgba(80,90,120,.14);
+    font-size:13px;font-weight:600;text-decoration:none;color:var(--ink);white-space:nowrap}
+  #back{max-width:52vw;overflow:hidden;text-overflow:ellipsis}
+  #back b{color:var(--accent)}
+  #placeBtn{margin-left:auto}
+  #placeBtn .pin{font-size:15px}
+  #status{position:fixed;z-index:5;left:50%;transform:translateX(-50%);top:calc(60px + env(safe-area-inset-top,0px));
+    margin:0;padding:6px 12px;border-radius:999px;background:rgba(43,42,58,.66);color:#fff;font-size:12px;white-space:nowrap}
+
+  /* 조이스틱 — 무지개 정원과 같은 모양 (controls.js) */
+  #stick{position:fixed;z-index:6;left:calc(72px + env(safe-area-inset-left,0px));bottom:calc(88px + env(safe-area-inset-bottom,0px));width:0;height:0;touch-action:none}
+  #stick .grab{position:absolute;left:50%;top:50%;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;cursor:grab}
+  #stick .ring{position:absolute;left:50%;top:50%;width:86px;height:86px;margin:-43px 0 0 -43px;border-radius:50%;
+    background:rgba(255,255,255,.34);border:2px solid rgba(255,255,255,.85);box-shadow:0 3px 12px rgba(110,120,140,.18);pointer-events:none}
+  #stick .knob{position:absolute;left:50%;top:50%;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.95);
+    box-shadow:0 2px 9px rgba(110,120,140,.3);transform:translate(-50%,-50%);pointer-events:none}
+  #stick:not(.on) .knob{transition:transform .16s ease}
+
+  #jumpBtn{position:fixed;z-index:6;right:calc(22px + env(safe-area-inset-right,0px));bottom:calc(60px + env(safe-area-inset-bottom,0px));
+    width:68px;height:68px;border-radius:50%;border:2px solid rgba(255,255,255,.9);background:rgba(139,124,246,.82);color:#fff;
+    font-size:14px;font-weight:700;box-shadow:0 4px 14px rgba(90,80,160,.3);touch-action:none}
+  #jumpBtn:active{transform:scale(.94)}
+  #credit{position:fixed;z-index:5;right:calc(8px + env(safe-area-inset-right,0px));bottom:calc(6px + env(safe-area-inset-bottom,0px));
+    margin:0;font-size:10px;color:rgba(43,42,58,.7);background:rgba(255,255,255,.6);padding:2px 6px;border-radius:6px;pointer-events:none}
+
+  /* 장소 창 — 아래에서 올라온다 (넘겨 보지 않는다) */
+  #placeSheet{position:fixed;inset:0;z-index:20;background:rgba(30,30,50,.35);display:flex;align-items:flex-end;justify-content:center}
+  .panel{width:min(100%,520px);background:#FFFDFB;border-radius:22px 22px 0 0;padding:18px 18px calc(16px + env(safe-area-inset-bottom,0px));
+    box-shadow:0 -6px 30px rgba(40,40,70,.2);animation:up .22s ease}
+  @keyframes up{from{transform:translateY(30px);opacity:0}}
+  .panel h2{margin:0;font-size:18px}
+  .panel .sub{margin:4px 0 12px;font-size:12px;color:var(--muted)}
+  #places{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #places button,#geoBtn{min-height:46px;border-radius:14px;border:1px solid var(--line);background:#fff;font-size:14px;font-weight:600}
+  #places button:active,#geoBtn:active{background:#F2EFFF}
+  #geoBtn{width:100%;margin-top:8px;background:#F2EFFF;border-color:#D9D2FF;color:#4B3FB0}
+  #geoMsg{min-height:16px;margin:6px 0 0;font-size:12px;color:var(--muted);text-align:center}
+  .row{display:flex;align-items:center;gap:8px;margin-top:8px}
+  .row .ver{font-size:11px;color:var(--muted)}
+  .row .close{margin-left:auto;min-height:44px;padding:0 20px;border-radius:14px;border:0;background:var(--ink);color:#fff;font-weight:600}
+
+  @media (max-height:600px){
+    #stick{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
+    #jumpBtn{width:60px;height:60px;bottom:calc(40px + env(safe-area-inset-bottom,0px))}
+    .panel{padding-top:14px}
+    .panel .sub{margin-bottom:8px}
+    #places button,#geoBtn{min-height:42px}
+  }
+  /* 가로로 눕힌 낮은 화면 — 창은 두 칸 (왼쪽 제목 · 오른쪽 장소) */
+  @media (orientation:landscape) and (max-height:520px){
+    #stick{left:calc(80px + env(safe-area-inset-left,0px));bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+    #jumpBtn{bottom:calc(34px + env(safe-area-inset-bottom,0px))}
+    .panel{width:min(100%,720px);display:grid;grid-template-columns:200px 1fr;column-gap:16px;padding:14px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+    .panel .head{grid-row:1 / span 3}
+    #places{grid-template-columns:1fr 1fr 1fr;gap:6px}
+    #places button,#geoBtn{min-height:40px}
+  }
+  @media (prefers-reduced-motion:reduce){ .panel{animation:none} #stick .knob{transition:none} }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <a class="chip" id="back" aria-label="Metaversal Studio › METAVERSAL WORLD 로 돌아가기" href="../../#metaverse">← <b>METAVERSAL WORLD</b></a>
+  <button class="chip" id="placeBtn" type="button"><span class="pin">📍</span><span id="placeName">장소</span></button>
+</div>
+<p id="status" hidden></p>
+
+<div id="stick" aria-hidden="true">
+  <div class="grab"></div>
+  <div class="ring"></div>
+  <div class="knob" id="knob"></div>
+</div>
+<button id="jumpBtn" type="button">점프</button>
+<!-- 이용 조건 — 빼지 말 것 -->
+<p id="credit">© OpenFreeMap · © OpenStreetMap</p>
+
+<div id="placeSheet" hidden>
+  <div class="panel" role="dialog" aria-labelledby="placeTitle">
+    <div class="head">
+      <h2 id="placeTitle">어디를 돌아다닐까요?</h2>
+      <p class="sub">실제 지도(OpenStreetMap)로 지은 거리예요. 건물은 실제 높이로 서 있어요.</p>
+    </div>
+    <div id="places"></div>
+    <div>
+      <button id="geoBtn" type="button">📍 내 위치에서 시작</button>
+      <p id="geoMsg"></p>
+    </div>
+    <div class="row"><span class="ver">판 m1</span><button class="close" type="button" data-close>닫기</button></div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "../world/js/vendor/three.module.min.js" } }
+</script>
+<script type="module" src="js/main.js?v=m1"></script>
+</body>
+</html>
