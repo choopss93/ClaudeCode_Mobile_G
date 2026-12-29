@@ -347,10 +347,13 @@ function drape(pos, col, hAt){
 }
 const GROUND = new THREE.Color('#F4EEE5');
 const groundMat = new THREE.MeshBasicMaterial({ vertexColors: true, depthWrite: false, side: THREE.DoubleSide });
-// 깊이만 쓰는 땅 — 평면 층을 다 그린 뒤, 건물 · 나무 앞에. 언덕 너머의 것이 언덕에 가려진다
-const groundDepth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+// 깊이만 쓰는 땅 — **맨 먼저**(−1) 그린다. 평면 층은 깊이를 쓰지 않으므로, 이게 없으면 비탈에서 먼 길 · 물 · 인도가
+// 가까운 땅 위로 덧칠되어 바닥이 뚫린 것처럼 보였다 (사용자 지적, 강남역). 평면 층이 이 면에 먹히지 않게 DEPTH_SINK 만큼 내려 둔다
+// (땅 그물은 마디 사이를 곧게 잇고 평면 층은 7m 마다 땅을 따르므로 볼록한 데서 조금 어긋난다).
+const groundDepth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+const DEPTH_SINK = 0.7, GRID = 128;
 function terrain(ax, az, bx, bz, hAt){
-  const n = 96, g = new THREE.PlaneGeometry(1, 1, n, n), p = g.attributes.position, col = new Float32Array(p.count * 3);
+  const g = new THREE.PlaneGeometry(1, 1, GRID, GRID), p = g.attributes.position, col = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++){
     const u = p.getX(i) + 0.5, v = 0.5 - p.getY(i), x = ax + (bx - ax) * u, z = az + (bz - az) * v, sh = slopeShade(hAt, x, z);
     p.setXYZ(i, x, hAt(x, z), z);
@@ -358,9 +361,11 @@ function terrain(ax, az, bx, bz, hAt){
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeBoundingSphere();
-  const a = new THREE.Mesh(g, groundMat), b = new THREE.Mesh(g, groundDepth);
-  a.renderOrder = 0; b.renderOrder = 9.6; a.matrixAutoUpdate = b.matrixAutoUpdate = false;
-  b.userData.alsoGeo = true;      // 같은 모양을 둘이 쓴다 — 치울 때 한 번만
+  const d = new THREE.BufferGeometry(), dp = Float32Array.from(p.array);
+  for (let i = 1; i < dp.length; i += 3) dp[i] -= DEPTH_SINK;
+  d.setAttribute('position', new THREE.BufferAttribute(dp, 3)); d.setIndex(g.index); d.computeBoundingSphere();
+  const a = new THREE.Mesh(g, groundMat), b = new THREE.Mesh(d, groundDepth);
+  a.renderOrder = 0; b.renderOrder = -1; a.matrixAutoUpdate = b.matrixAutoUpdate = false;
   return [a, b];
 }
 

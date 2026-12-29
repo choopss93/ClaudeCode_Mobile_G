@@ -10,9 +10,9 @@
  */
 import * as THREE from 'three';
 import { createControls } from '../../world/js/controls.js?v=2026-12-09a';
-import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m3';
-import { createSlime, R } from './slime.js?v=m3';
-import { createDem } from './dem.js?v=m3';
+import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m4';
+import { createSlime, R } from './slime.js?v=m4';
+import { createDem } from './dem.js?v=m4';
 import { trackPresence } from '../../../js/presence.js?v=p2';
 
 const $ = s => document.querySelector(s);
@@ -63,12 +63,13 @@ let busy = false, placeTag = 0, needFree = false;
 const toXY = (lat, lng) => [(lng - origin.lng) * origin.kx, (origin.lat - lat) * 110540];
 const toLL = (x, z) => [origin.lat - z / 110540, origin.lng + x / origin.kx];
 /* 고도 — 실제 땅 높이 (dem.js). 장소의 높이를 0 으로 둔다 (h0). 아직 자료가 없는 칸은 마지막으로 잰 높이 */
-const dem = createDem(async (x, y) => {
-  const r = await fetch('/api/raise/dem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ z: 14, x, y }) });
-  if (r.status === 204) return null;      // 바다 한가운데 등 — 자료 없음
+const dem = createDem(async (lat, lng, t) => {
+  const r = await fetch('/api/raise/cop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lat, lng, t }) });
+  if (r.status === 204) return null;      // 바다 — 자료 없음
   if (!r.ok) throw new Error('dem ' + r.status);
-  const b = await r.arrayBuffer();
-  return b.byteLength ? b : null;
+  const dims = (r.headers.get('X-Dem') || '').split(',').map(Number);
+  if (dims.length !== 4 || !dims.every(v => v > 0)) throw new Error('dem dims');
+  return { buf: await r.arrayBuffer(), dims };
 });
 let h0 = null, lastH = 0;
 function hAt(x, z){

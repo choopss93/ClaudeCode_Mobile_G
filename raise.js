@@ -149,6 +149,7 @@ export async function handleRaise(request, env){
   if (/\/map-(get|put)$/.test(url.pathname)) return fail('없는 길이에요', 404);      // 안에서만 쓰는 길
   if (url.pathname.endsWith('/map')) return walkMap(text, stub, request.headers.get('CF-Connecting-IP') || 'local');
   if (url.pathname.endsWith('/dem')) return walkDem(text, stub, request.headers.get('CF-Connecting-IP') || 'local');
+  if (url.pathname.endsWith('/cop')) return walkCop(text, request.headers.get('CF-Connecting-IP') || 'local');
   return stub.fetch(new Request('https://vault' + url.pathname, { method: 'POST', body: text, headers: {
     'Content-Type': 'application/json',
     'X-Raise': request.headers.get('X-Raise') || '',
@@ -228,6 +229,53 @@ async function walkDem(text, stub, ip){
       const buf = await r.arrayBuffer();
       if (buf.byteLength < MAP_MAX) await stub.fetch(new Request('https://vault/api/raise/map-put', { method: 'POST', body: buf, headers: { 'X-K': k } }));
       return new Response(buf, { headers: { ...PNG, 'X-Map': 'new' } });
+    } catch (e){ why = String(e && e.message || e).slice(0, 80); }
+  }
+  return json({ error: '고도를 받지 못했어요', why }, 502);
+}
+
+/* ─── 메타버셜 월드 고도 2 — Copernicus GLO-30 (사용자 지적 '현실과 다른 오르막 · 내리막') ───
+   위의 Terrarium 은 한국에서 90m 급이라 우면산(293m)이 173m 로 나오고 건물 지붕이 언덕으로 섞였다.
+   Copernicus DEM 30m (AWS 공개 자료, 1° 한 장 = 3600×3600 COG) 는 우면산 290m · 강남역 15m 로 맞는다.
+   COG 안의 1024×1024 조각(약 28km, 0.8~3MB) 하나를 **풀지 않고 그대로** 넘긴다 — Worker CPU 10ms.
+   푸는 것(deflate · 부동소수 예측)은 폰의 dem.js. 2MB 가 넘을 수 있어 금고에는 두지 않는다. IP 1분 20조각. */
+const COP_URL = 'https://copernicus-dem-30m.s3.amazonaws.com';
+const copHits = new Map();
+async function walkCop(text, ip){
+  let b = {}; try { b = JSON.parse(text); } catch (_){}
+  const la = b && b.lat, ln = b && b.lng, t = b && b.t;
+  if (!Number.isInteger(la) || !Number.isInteger(ln) || !Number.isInteger(t) || la < -90 || la > 89 || ln < -180 || ln > 179 || t < 0 || t > 63) return fail('잘못된 칸이에요');
+  const now = Date.now(), h = (copHits.get(ip) || []).filter(x => now - x < 60000);
+  if (h.length >= 20) return fail('잠시 뒤에 다시 해 주세요', 429);
+  h.push(now); copHits.set(ip, h);
+  if (copHits.size > 5000) copHits.clear();
+  const pad = (v, n) => String(Math.abs(v)).padStart(n, '0');
+  const nm = `Copernicus_DSM_COG_10_${la < 0 ? 'S' : 'N'}${pad(la, 2)}_00_${ln < 0 ? 'W' : 'E'}${pad(ln, 3)}_00_DEM`;
+  const src = `${COP_URL}/${nm}/${nm}.tif`;
+  let why = '';
+  for (let a = 0; a < 2; a++){
+    try {
+      const hr = await fetch(src, { headers: { Range: 'bytes=0-4095' } });
+      if (hr.status === 404 || hr.status === 403) return new Response(null, { status: 204 });      // 바다 · 자료 없음
+      if (!hr.ok){ why = 'cop ' + hr.status; continue; }
+      const head = new DataView(await hr.arrayBuffer());
+      if (head.getUint16(0, true) !== 0x4949 || head.getUint16(2, true) !== 42) return fail('고도 자료 꼴이 달라요', 502);
+      const ifd = head.getUint32(4, true), cnt = head.getUint16(ifd, true), tag = {};
+      for (let i = 0; i < cnt; i++){
+        const e = ifd + 2 + i * 12;
+        tag[head.getUint16(e, true)] = { type: head.getUint16(e + 2, true), n: head.getUint32(e + 4, true), v: e + 8 };
+      }
+      const one = g => g && (g.type === 3 ? head.getUint16(g.v, true) : head.getUint32(g.v, true));
+      const W = one(tag[256]), H = one(tag[257]), TW = one(tag[322]), TH = one(tag[323]), O = tag[324], C = tag[325];
+      if (!W || !TW || !O || !C || O.type !== 4 || C.type !== 4 || t >= O.n) return fail('고도 자료 꼴이 달라요', 502);
+      const oa = O.n > 1 ? head.getUint32(O.v, true) : O.v, ca = C.n > 1 ? head.getUint32(C.v, true) : C.v;
+      if (oa + O.n * 4 > 4096 || ca + C.n * 4 > 4096) return fail('고도 자료 꼴이 달라요', 502);
+      const off = head.getUint32(oa + t * 4, true), len = head.getUint32(ca + t * 4, true);
+      if (!len || len > 8e6) return fail('고도 자료 꼴이 달라요', 502);
+      const r = await fetch(src, { headers: { Range: `bytes=${off}-${off + len - 1}` } });
+      if (r.status !== 206 && r.status !== 200){ why = 'cop ' + r.status; continue; }
+      return new Response(r.body, { headers: { 'Content-Type': 'application/octet-stream', 'X-Dem': `${W},${H},${TW},${TH}`,
+        'Access-Control-Expose-Headers': 'X-Dem' } });
     } catch (e){ why = String(e && e.message || e).slice(0, 80); }
   }
   return json({ error: '고도를 받지 못했어요', why }, 502);
