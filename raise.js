@@ -148,6 +148,7 @@ export async function handleRaise(request, env){
   const stub = env.RAISE.get(env.RAISE.idFromName('vault'));
   if (/\/map-(get|put)$/.test(url.pathname)) return fail('없는 길이에요', 404);      // 안에서만 쓰는 길
   if (url.pathname.endsWith('/map')) return walkMap(text, stub, request.headers.get('CF-Connecting-IP') || 'local');
+  if (url.pathname.endsWith('/dem')) return walkDem(text, stub, request.headers.get('CF-Connecting-IP') || 'local');
   return stub.fetch(new Request('https://vault' + url.pathname, { method: 'POST', body: text, headers: {
     'Content-Type': 'application/json',
     'X-Raise': request.headers.get('X-Raise') || '',
@@ -199,6 +200,37 @@ async function walkMap(text, stub, ip){
     } catch (e){ why = String(e && e.message || e).slice(0, 80); ofm = null; }
   }
   return json({ error: '지도를 받지 못했어요', why }, 502);
+}
+
+/* ─── 고도 (메타버셜 월드 — '오르막 · 내리막도 실제 고도에 맞게') ───
+   AWS 공개 지형 타일(Terrarium PNG, z14 — 지도 타일과 같은 칸). 지도처럼 Worker 가 대신 받아 금고의 mapc 표에 30일 둔다 (열쇠 d14_x_y).
+   바이트를 풀지 않고 넘긴다 — 높이로 바꾸는 것은 폰(shared/game/metaverse/js/dem.js). */
+const DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
+const demHits = new Map();
+async function walkDem(text, stub, ip){
+  let b = {}; try { b = JSON.parse(text); } catch (_){}
+  const n = 1 << MAP_Z, x = b && b.x, y = b && b.y;
+  if (b.z !== MAP_Z || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= n || y >= n) return fail('잘못된 칸이에요');
+  const k = `d${MAP_Z}_${x}_${y}`, PNG = { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' };
+  const hit = await stub.fetch(new Request('https://vault/api/raise/map-get', { method: 'POST', body: JSON.stringify({ k }) }));
+  if (hit.status === 200) return new Response(hit.body, { headers: { ...PNG, 'X-Map': 'hit' } });
+  // 새로 받는 것만 센다 (IP 마다 1분 60장 — 타일 하나를 지을 때 이웃 여덟 칸도 받는다)
+  const now = Date.now(), h = (demHits.get(ip) || []).filter(t => now - t < 60000);
+  if (h.length >= 60) return fail('잠시 뒤에 다시 해 주세요', 429);
+  h.push(now); demHits.set(ip, h);
+  if (demHits.size > 5000) demHits.clear();
+  let why = '';
+  for (let a = 0; a < 2; a++){
+    try {
+      const r = await fetch(`${DEM_URL}/${MAP_Z}/${x}/${y}.png`, { headers: { 'User-Agent': 'metaverse-dem/1' } });
+      if (r.status === 404 || r.status === 403) return new Response(null, { status: 204 });
+      if (!r.ok){ why = 'dem ' + r.status; continue; }
+      const buf = await r.arrayBuffer();
+      if (buf.byteLength < MAP_MAX) await stub.fetch(new Request('https://vault/api/raise/map-put', { method: 'POST', body: buf, headers: { 'X-K': k } }));
+      return new Response(buf, { headers: { ...PNG, 'X-Map': 'new' } });
+    } catch (e){ why = String(e && e.message || e).slice(0, 80); }
+  }
+  return json({ error: '고도를 받지 못했어요', why }, 502);
 }
 
 export class RaiseVault extends DurableObject {
@@ -396,7 +428,7 @@ export class RaiseVault extends DurableObject {
     const ip = request.headers.get('X-Ip') || 'local';
     if (path === 'map-put'){                    // 지도 타일 (바이트 그대로)
       const k = request.headers.get('X-K') || '', v = await request.arrayBuffer();
-      if (!/^t\d+_\d+_\d+$/.test(k) || v.byteLength >= MAP_MAX) return fail('안 돼요', 400);
+      if (!/^[td]\d+_\d+_\d+$/.test(k) || v.byteLength >= MAP_MAX) return fail('안 돼요', 400);
       this.sql.exec('INSERT OR REPLACE INTO mapc (k, at, v) VALUES (?, ?, ?)', k, Date.now(), v);
       if (Math.random() < 0.02) this.sql.exec('DELETE FROM mapc WHERE at < ?', Date.now() - MAP_TTL);
       return json({ ok: true });

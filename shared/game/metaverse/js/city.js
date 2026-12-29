@@ -284,8 +284,9 @@ const PMAT = {
   shelter: lam('#9FC2F2'), glass: new THREE.MeshLambertMaterial({ color: '#E3F0FB', transparent: true, opacity: 0.55 }), pole: lam('#7FA9E8')
 };
 const CROWN = ['#A3DCA3', '#B8E5A4', '#93D2A6', '#ACE0BC', '#C6E8A2', '#9BD7B5'].map(c => new THREE.Color(c));
-function instanced(geo, mat, mats, colors){
+function instanced(geo, mat, mats, colors, hAt){
   if (!mats.length) return null;
+  if (hAt) for (const x of mats){ const e = x.elements; e[13] += hAt(e[12], e[14]); }      // 땅 높이에 세운다
   const m = new THREE.InstancedMesh(geo, mat, mats.length);
   mats.forEach((x, i) => m.setMatrixAt(i, x));
   if (colors) colors.forEach((c, i) => m.setColorAt(i, c));
@@ -315,7 +316,55 @@ const SHOP_COL = cls => /cafe|bakery|ice_cream/.test(cls) ? '#D9B48F' : /restaur
  * (나무 · 벤치 · 난간처럼 카메라를 막지 않는 것은 top 0). shops 는 간판을 달 자리 (main.js 가 가까운 것만 그린다).
  * toXY(lat, lng) → [x(동쪽 m), z(남쪽 m)]
  */
-export function buildTile(buf, tx, ty, toXY){
+/* ─── 땅 높이 (dem.js) — 평면 층을 땅에 덮고, 비탈은 빛 쪽으로 밝고 반대쪽은 어둡게 ─── */
+const DRAPE = 7;      // 이보다 긴 변은 잘게 쪼갠다 (길 한 토막이 언덕을 가로지르며 땅속으로 파고들지 않게)
+const LX = -0.45, LZ = 0.35;     // 비탈 음영에 쓰는 빛 방향 (main.js 의 해와 같은 쪽)
+function slopeShade(hAt, x, z){
+  const e = 4, gx = (hAt(x + e, z) - hAt(x - e, z)) / (2 * e), gz = (hAt(x, z + e) - hAt(x, z - e)) / (2 * e);
+  return Math.max(0.72, Math.min(1.12, 1 + (gx * LX + gz * LZ) * -2.2 - Math.hypot(gx, gz) * 0.6));
+}
+function drape(pos, col, hAt){
+  const P = [], C = [];
+  const put = (a, b, c, ca, cb, cc, d) => {
+    const l1 = (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2, l2 = (b[0] - c[0]) ** 2 + (b[2] - c[2]) ** 2, l3 = (c[0] - a[0]) ** 2 + (c[2] - a[2]) ** 2, mx = Math.max(l1, l2, l3);
+    if (mx > DRAPE * DRAPE && d < 6){
+      const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], mc = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
+      if (mx === l1){ const m = mid(a, b), cm = mc(ca, cb); put(a, m, c, ca, cm, cc, d + 1); put(m, b, c, cm, cb, cc, d + 1); }
+      else if (mx === l2){ const m = mid(b, c), cm = mc(cb, cc); put(a, b, m, ca, cb, cm, d + 1); put(a, m, c, ca, cm, cc, d + 1); }
+      else { const m = mid(c, a), cm = mc(cc, ca); put(a, b, m, ca, cb, cm, d + 1); put(m, b, c, cm, cb, cc, d + 1); }
+      return;
+    }
+    for (const [p, q] of [[a, ca], [b, cb], [c, cc]]){
+      const sh = slopeShade(hAt, p[0], p[2]);
+      P.push(p[0], p[1] + hAt(p[0], p[2]), p[2]); C.push(q[0] * sh, q[1] * sh, q[2] * sh);
+    }
+  };
+  for (let i = 0; i < pos.length; i += 9){
+    const v = k => [pos[i + k], pos[i + k + 1], pos[i + k + 2]];
+    put(v(0), v(3), v(6), [col[i], col[i + 1], col[i + 2]], [col[i + 3], col[i + 4], col[i + 5]], [col[i + 6], col[i + 7], col[i + 8]], 0);
+  }
+  return [P, C];
+}
+const GROUND = new THREE.Color('#F4EEE5');
+const groundMat = new THREE.MeshBasicMaterial({ vertexColors: true, depthWrite: false, side: THREE.DoubleSide });
+// 깊이만 쓰는 땅 — 평면 층을 다 그린 뒤, 건물 · 나무 앞에. 언덕 너머의 것이 언덕에 가려진다
+const groundDepth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4 });
+function terrain(ax, az, bx, bz, hAt){
+  const n = 96, g = new THREE.PlaneGeometry(1, 1, n, n), p = g.attributes.position, col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++){
+    const u = p.getX(i) + 0.5, v = 0.5 - p.getY(i), x = ax + (bx - ax) * u, z = az + (bz - az) * v, sh = slopeShade(hAt, x, z);
+    p.setXYZ(i, x, hAt(x, z), z);
+    col[i * 3] = GROUND.r * sh; col[i * 3 + 1] = GROUND.g * sh; col[i * 3 + 2] = GROUND.b * sh;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeBoundingSphere();
+  const a = new THREE.Mesh(g, groundMat), b = new THREE.Mesh(g, groundDepth);
+  a.renderOrder = 0; b.renderOrder = 9.6; a.matrixAutoUpdate = b.matrixAutoUpdate = false;
+  b.userData.alsoGeo = true;      // 같은 모양을 둘이 쓴다 — 치울 때 한 번만
+  return [a, b];
+}
+
+export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
   const L = readTile(buf, LAYERS);
   const group = new THREE.Group();
   const blds = [];
@@ -330,25 +379,30 @@ export function buildTile(buf, tx, ty, toXY){
   const pois = [];       // 가게 · 정류장 점
   const P = {};
   for (const k of ['park', 'water', 'bank', 'side', 'curb', 'path', 'cycle', 'road', 'mark', 'cross', 'bld']) P[k] = [[], []];
+  const fixed = [];      // P.bld 안에서 통째로 한 높이만큼 올릴 자리 [시작, 끝, 높이] — 건물 · 차양 (나머지는 땅을 따라 꼭짓점마다)
+  const baseOf = ring => { let m = 1e9; const st = Math.max(1, Math.floor(ring.length / 12)); for (let i = 0; i < ring.length; i += st){ const h = hAt(ring[i][0], ring[i][1]); if (h < m) m = h; } return m; };
   function addBld(q, top, bot){
+    const base = baseOf(q.outer), from = P.bld[0].length;
+    const wb = bot < 2 ? -3 : bot;        // 비탈에서 밑이 뜨지 않게 땅속까지 내린다
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, cx = 0, cz = 0;
     for (const [x, z] of q.outer){ if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; cx += x; cz += z; }
     cx /= q.outer.length; cz /= q.outer.length;
-    const base = new THREE.Color(BLD[hash(cx, cz) % BLD.length]);
-    const wl = base.clone().multiplyScalar(0.94), roof = base.clone().lerp(new THREE.Color('#FFFFFF'), 0.35);
+    const tint = new THREE.Color(BLD[hash(cx, cz) % BLD.length]);
+    const wl = tint.clone().multiplyScalar(0.94), roof = tint.clone().lerp(new THREE.Color('#FFFFFF'), 0.35);
     for (const ring of [q.outer, ...q.holes]){
       for (let i = 0; i < ring.length; i++){
         const [xa, za] = ring[i], [xb, zb] = ring[(i + 1) % ring.length];
-        wall(P.bld[0], P.bld[1], xa, za, xb, zb, bot, top, wl);
+        wall(P.bld[0], P.bld[1], xa, za, xb, zb, wb, top, wl);
       }
     }
     flat(P.bld[0], P.bld[1], q, top, roof);
-    if (bot < 2) blds.push({ p: q.outer, b: [x0, z0, x1, z1], top });   // 떠 있는 건물(다리 밑 등)은 지나갈 수 있다
+    fixed.push([from, P.bld[0].length, base]);
+    if (bot < 2) blds.push({ p: q.outer, b: [x0, z0, x1, z1], top: top + base, h: top, base });   // 떠 있는 건물(다리 밑 등)은 지나갈 수 있다
   }
   const addProp = (x, z, hw, hd = hw, ry = 0) => {        // 돌린 작은 네모
     const c = Math.cos(ry), s = Math.sin(ry);
     const p = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([a, b]) => [x + a * c + b * s, z - a * s + b * c]);
-    props.push({ p, b: bboxOf(p), top: 0 });
+    props.push({ p, b: bboxOf(p), top: -1e9 });
   };
 
   // 타일 좌표 → 미터
@@ -491,7 +545,7 @@ export function buildTile(buf, tx, ty, toXY){
     const out = createBlocker();
     out.add(keepOut.map(p => ({ p, b: bboxOf(p) })), 'out');
     const T = 30, tall = new Set();
-    for (const b of blds) if (b.top >= 18)
+    for (const b of blds) if (b.h >= 18)
       for (let i = Math.floor(b.b[0] / T) - 1; i <= Math.floor(b.b[2] / T) + 1; i++) for (let j = Math.floor(b.b[1] / T) - 1; j <= Math.floor(b.b[3] / T) + 1; j++) tall.add(i + '_' + j);
     const fill = [];
     const S = 15, [gx0, gz0, gx1, gz1] = [Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)];
@@ -598,9 +652,12 @@ export function buildTile(buf, tx, ty, toXY){
     for (const b of blds) for (let i = Math.floor(b.b[0] / CG); i <= Math.floor(b.b[2] / CG); i++) for (let j = Math.floor(b.b[1] / CG); j <= Math.floor(b.b[3] / CG); j++){
       const k = sk(i, j); (bg.get(k) || bg.set(k, []).get(k)).push(b);
     }
-    const out = [], used = new Map(); let nid = 0;
+    const out = [], used = new Map(), seen = []; let nid = 0;
     for (const s of pois){
       if (s.bus) continue;
+      // 같은 이름이 40m 안에 또 있으면 한 번만 (지도에 같은 가게가 점 둘로 적힌 것)
+      if (seen.some(q => q.name === s.name && Math.abs(q.x - s.x) < 40 && Math.abs(q.z - s.z) < 40)) continue;
+      seen.push(s);
       let best = null;
       const ci = Math.floor(s.x / CG), cj = Math.floor(s.z / CG);
       const cands = new Set();
@@ -628,17 +685,19 @@ export function buildTile(buf, tx, ty, toXY){
       const lv = list.filter(q => Math.hypot(q[0] - best.fx, q[1] - best.fz) < 3.4).length;
       list.push([best.fx, best.fz]);
       let y = 3.55 + lv * 1.5;
-      if (y + 0.45 > best.b.top) { if (lv) continue; y = Math.max(1.7, best.b.top - 0.6); }
-      const wdt = Math.min(3.6, best.L - 0.4), col = SHOP_COL(s.cls);
-      if (!lv && best.b.top >= 4){        // 1층 차양 — 벽에서 비스듬히 내민 천 + 앞 술
+      if (y + 0.45 > best.b.h) { if (lv) continue; y = Math.max(1.7, best.b.h - 0.6); }
+      const wdt = Math.min(4.6, best.L - 0.4), col = SHOP_COL(s.cls);
+      if (!lv && best.b.h >= 4){        // 1층 차양 — 벽에서 비스듬히 내민 천 + 앞 술 (건물과 같은 높이로 올린다)
+        const from = P.bld[0].length;
         const ux = best.dx / best.L, uz = best.dz / best.L, h = Math.min(3.2, best.L - 0.4) / 2, c = new THREE.Color(col);
         const A = [best.fx - ux * h, 3.0, best.fz - uz * h], B = [best.fx + ux * h, 3.0, best.fz + uz * h];
         const Cc = [B[0] + nx * 1.0, 2.6, B[2] + nz * 1.0], D = [A[0] + nx * 1.0, 2.6, A[2] + nz * 1.0];
         pushTri(...P.bld, A, B, Cc, c); pushTri(...P.bld, A, Cc, D, c);
         const w2 = c.clone().lerp(new THREE.Color('#FFFFFF'), 0.5);
         pushTri(...P.bld, D, Cc, [Cc[0], 2.35, Cc[2]], w2); pushTri(...P.bld, D, [Cc[0], 2.35, Cc[2]], [D[0], 2.35, D[2]], w2);
+        fixed.push([from, P.bld[0].length, best.b.base]);
       }
-      out.push({ x: best.fx + nx * 0.14, z: best.fz + nz * 0.14, y, nx, nz, w: wdt, name: s.name, icon: ICON[s.cls] || '🏬', col });
+      out.push({ x: best.fx + nx * 0.14, z: best.fz + nz * 0.14, y: y + best.b.base, nx, nz, w: wdt, name: s.name, icon: ICON[s.cls] || '🏬', col });
     }
     return out;
   }
@@ -714,9 +773,9 @@ export function buildTile(buf, tx, ty, toXY){
       }
     }
     for (const m of [
-      instanced(GEO.trunk, PMAT.trunk, T.trunk), instanced(GEO.round, PMAT.crown, T.round, T.rc), instanced(GEO.cone, PMAT.crown, T.cone, T.cc),
-      instanced(GEO.benchWood, PMAT.benchWood, T.bw), instanced(GEO.benchLeg, PMAT.benchLeg, T.bl),
-      instanced(GEO.shelter, PMAT.shelter, T.sh), instanced(GEO.glass, PMAT.glass, T.gl), instanced(GEO.pole, PMAT.pole, T.po)
+      instanced(GEO.trunk, PMAT.trunk, T.trunk, null, hAt), instanced(GEO.round, PMAT.crown, T.round, T.rc, hAt), instanced(GEO.cone, PMAT.crown, T.cone, T.cc, hAt),
+      instanced(GEO.benchWood, PMAT.benchWood, T.bw, null, hAt), instanced(GEO.benchLeg, PMAT.benchLeg, T.bl, null, hAt),
+      instanced(GEO.shelter, PMAT.shelter, T.sh, null, hAt), instanced(GEO.glass, PMAT.glass, T.gl, null, hAt), instanced(GEO.pole, PMAT.pole, T.po, null, hAt)
     ]) if (m) group.add(m);
   }
 
@@ -724,10 +783,27 @@ export function buildTile(buf, tx, ty, toXY){
   const LAY = [['park', 1, MAT.park, 4], ['water', 2, MAT.water, 9], ['bank', 3, MAT.plain], ['side', 4, MAT.pave, 2.2], ['curb', 5, MAT.plain],
     ['path', 6, MAT.pave, 2.2], ['cycle', 6, MAT.road, 6], ['road', 7, MAT.road, 6], ['mark', 8, MAT.plain], ['cross', 8.5, MAT.plain]];
   for (const [k, o, mt, uv] of LAY){
-    const m = mesh(P[k][0], P[k][1], mt, o, uv); if (m) group.add(m);
+    const [pos, col] = drape(P[k][0], P[k][1], hAt);
+    const m = mesh(pos, col, mt, o, uv); if (m) group.add(m);
   }
+  // 건물 · 차양은 통째로 한 높이, 다리 옆면 · 난간 같은 나머지는 꼭짓점마다 땅을 따라
+  { const pos = P.bld[0]; let f = 0; fixed.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < pos.length; i += 3){
+      while (f < fixed.length && i >= fixed[f][1]) f++;
+      pos[i + 1] += f < fixed.length && i >= fixed[f][0] ? fixed[f][2] : hAt(pos[i], pos[i + 2]);
+    } }
   const b = mesh(P.bld[0], P.bld[1], bldMat, 10); if (b) group.add(b);
-  return { group, blds: blds.concat(props), shops, spots, nb: blds.length };
+  group.add(...terrain(ax, az, bx, bz, hAt));
+  // 작은 지도에 그릴 평면 (main.js 의 지도) — 선은 상자를 붙여 둔다 (보이는 것만 그리게)
+  const lb = line => { const b = bboxOf(line); return { line, b }; };
+  const plan = {
+    roads: roads.map(r => ({ ...lb(r.line), wd: r.wd + r.sw * 2 })),
+    paths: paths.map(p => lb(p.line)),
+    greens: greens.map(q => lb(q.outer)),
+    waters: waters.map(lb),
+    blds: blds.map(b => ({ line: b.p, b: b.b })),
+  };
+  return { group, blds: blds.concat(props), shops, spots, plan, nb: blds.length };
 }
 
 /* ─── 부딪힘: 건물 바닥을 16m 칸에 나눠 둔다 ─── */
@@ -747,11 +823,11 @@ export function createBlocker(){
   function drop(tag){
     for (const [k, a] of grid){ const f = a.filter(b => b.tag !== tag); f.length ? grid.set(k, f) : grid.delete(k); }
   }
-  /** (x, z) 를 덮은 건물의 높이 (없으면 0) */
+  /** (x, z) 를 덮은 건물 지붕의 높이 (해발 기준 · 없으면 −1e9) */
   function heightAt(x, z){
     const a = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-    if (!a) return 0;
-    let h = 0;
+    if (!a) return -1e9;
+    let h = -1e9;
     for (const bl of a) if (bl.top > h && hit(bl, x, z)) h = bl.top;
     return h;
   }

@@ -40,6 +40,18 @@
   #back b{color:var(--accent)}
   #placeBtn{margin-left:auto}
   #placeBtn .pin{font-size:15px}
+  /* 작은 지도 — 오른쪽 위 (사용자 요청), 누르면 큰 지도 창 */
+  #mini{position:fixed;z-index:5;right:calc(12px + env(safe-area-inset-right,0px));top:calc(60px + env(safe-area-inset-top,0px));
+    width:96px;height:96px;border-radius:50%;border:3px solid rgba(255,255,255,.95);box-shadow:0 4px 14px rgba(80,90,120,.22);
+    background:#F4EEE5;cursor:pointer;touch-action:manipulation}
+  #mapSheet{position:fixed;inset:0;z-index:20;background:rgba(30,30,50,.35);display:flex;align-items:flex-end;justify-content:center}
+  #bigMap{display:block;width:min(100%,calc(100dvh - 210px));aspect-ratio:1;margin:0 auto;border-radius:18px;background:#F4EEE5;
+    box-shadow:inset 0 0 0 1px var(--line)}
+  .legend{display:flex;flex-wrap:wrap;gap:4px 10px;margin:8px 0 0;font-size:11px;color:var(--muted)}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+  .zoom{display:flex;gap:6px}
+  .zoom button{width:44px;min-height:44px;border-radius:14px;border:1px solid var(--line);background:#fff;font-size:20px;font-weight:700}
+  .zoom button:disabled{opacity:.35}
   #status{position:fixed;z-index:5;left:50%;transform:translateX(-50%);top:calc(60px + env(safe-area-inset-top,0px));
     margin:0;padding:6px 12px;border-radius:999px;background:rgba(43,42,58,.66);color:#fff;font-size:12px;white-space:nowrap}
 
@@ -76,6 +88,7 @@
   .row .close{margin-left:auto;min-height:44px;padding:0 20px;border-radius:14px;border:0;background:var(--ink);color:#fff;font-weight:600}
 
   @media (max-height:600px){
+    #mini{width:76px;height:76px;top:calc(56px + env(safe-area-inset-top,0px))}
     #stick{bottom:calc(74px + env(safe-area-inset-bottom,0px))}
     #jumpBtn{width:60px;height:60px;bottom:calc(40px + env(safe-area-inset-bottom,0px))}
     .panel{padding-top:14px}
@@ -90,6 +103,10 @@
     .panel .head{grid-row:1 / span 3}
     #places{grid-template-columns:1fr 1fr 1fr;gap:6px}
     #places button,#geoBtn{min-height:40px}
+    #mini{width:70px;height:70px;top:calc(56px + env(safe-area-inset-top,0px))}
+    #mapPanel{grid-template-columns:auto 1fr;align-items:start}
+    #mapPanel .head{grid-row:auto}
+    #bigMap{grid-row:1 / span 3;width:calc(100dvh - 40px);margin:0}
   }
   @media (prefers-reduced-motion:reduce){ .panel{animation:none} #stick .knob{transition:none} }
 </style>
@@ -102,6 +119,7 @@
   <button class="chip" id="placeBtn" type="button"><span class="pin">📍</span><span id="placeName">장소</span></button>
 </div>
 <p id="status" hidden></p>
+<canvas id="mini" role="button" aria-label="지도 크게 보기"></canvas>
 
 <div id="stick" aria-hidden="true">
   <div class="grab"></div>
@@ -123,13 +141,24 @@
       <button id="geoBtn" type="button">📍 내 위치에서 시작</button>
       <p id="geoMsg"></p>
     </div>
-    <div class="row"><span class="ver">판 m2</span><button class="close" type="button" data-close>닫기</button></div>
+    <div class="row"><span class="ver">판 m3</span><button class="close" type="button" data-close>닫기</button></div>
+  </div>
+</div>
+
+<div id="mapSheet" hidden>
+  <div class="panel" id="mapPanel" role="dialog" aria-labelledby="mapTitle">
+    <canvas id="bigMap"></canvas>
+    <div class="head">
+      <h2 id="mapTitle" style="margin-top:10px">지도</h2>
+      <p class="legend"><span><i style="background:#FF5A6E"></i>나</span><span><i style="background:#C9BEEA"></i>건물</span><span><i style="background:#BFE3A6"></i>공원</span><span><i style="background:#9CCFF0"></i>물</span><span><i style="background:#F6A37A;border-radius:50%"></i>가게</span></p>
+    </div>
+    <div class="row"><div class="zoom"><button id="zoomIn" type="button" aria-label="가까이">＋</button><button id="zoomOut" type="button" aria-label="멀리">－</button></div><span class="ver" id="mapScale">반경 300m</span><button class="close" type="button" data-close>닫기</button></div>
   </div>
 </div>
 
 <script type="importmap">
 { "imports": { "three": "../world/js/vendor/three.module.min.js" } }
 </script>
-<script type="module" src="js/main.js?v=m2"></script>
+<script type="module" src="js/main.js?v=m3"></script>
 </body>
 </html>

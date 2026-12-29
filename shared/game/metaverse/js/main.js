@@ -10,8 +10,9 @@
  */
 import * as THREE from 'three';
 import { createControls } from '../../world/js/controls.js?v=2026-12-09a';
-import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m2';
-import { createSlime, R } from './slime.js?v=m2';
+import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m3';
+import { createSlime, R } from './slime.js?v=m3';
+import { createDem } from './dem.js?v=m3';
 import { trackPresence } from '../../../js/presence.js?v=p2';
 
 const $ = s => document.querySelector(s);
@@ -61,6 +62,21 @@ const blocker = createBlocker();
 let busy = false, placeTag = 0, needFree = false;
 const toXY = (lat, lng) => [(lng - origin.lng) * origin.kx, (origin.lat - lat) * 110540];
 const toLL = (x, z) => [origin.lat - z / 110540, origin.lng + x / origin.kx];
+/* 고도 — 실제 땅 높이 (dem.js). 장소의 높이를 0 으로 둔다 (h0). 아직 자료가 없는 칸은 마지막으로 잰 높이 */
+const dem = createDem(async (x, y) => {
+  const r = await fetch('/api/raise/dem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ z: 14, x, y }) });
+  if (r.status === 204) return null;      // 바다 한가운데 등 — 자료 없음
+  if (!r.ok) throw new Error('dem ' + r.status);
+  const b = await r.arrayBuffer();
+  return b.byteLength ? b : null;
+});
+let h0 = null, lastH = 0;
+function hAt(x, z){
+  const [lat, lng] = toLL(x, z), h = dem.heightLL(lat, lng);
+  if (h === null) return lastH;
+  if (h0 === null) h0 = h;
+  return h - h0;
+}
 
 /** 타일 치우기 — 나무 · 벤치 모양은 모든 타일이 나눠 쓰므로(userData.shared) 지우지 않는다 */
 function dropTile(k, t){
@@ -69,6 +85,7 @@ function dropTile(k, t){
     t.group.traverse(o => { if (o.isInstancedMesh) o.dispose(); else if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
   }
   blocker.drop(k); tiles.delete(k);
+  const [x, y] = k.split('_').map(Number); dem.drop(x, y);
 }
 function clearTiles(){
   for (const [k, t] of [...tiles]) dropTile(k, t);
@@ -78,6 +95,7 @@ function setPlace(p){
   placeTag++;
   clearTiles();
   origin = { lat: p.lat, lng: p.lng, kx: 111320 * Math.cos(p.lat * Math.PI / 180) };
+  h0 = null; lastH = 0;
   me.x = 0; me.z = 0; me.y = 0; me.vy = 0;
   needFree = true;
   $('#placeName').textContent = p.name;
@@ -117,11 +135,15 @@ async function load(){
     if (res.ok){
       const buf = await res.arrayBuffer();
       if (tag !== placeTag) return;
+      try { await dem.ensure(w.x, w.y); } catch (e){ console.warn('dem', e); }      // 고도가 없으면 평평하게
+      if (tag !== placeTag) return;
+      if (h0 === null){ const [la, ln] = toLL(0, 0), h = dem.heightLL(la, ln); if (h !== null) h0 = h; }
       let built;
-      try { built = buildTile(buf, w.x, w.y, toXY); } catch (e){ console.warn('tile', e); throw Object.assign(e, { built: true }); }
+      try { built = buildTile(buf, w.x, w.y, toXY, hAt); } catch (e){ console.warn('tile', e); throw Object.assign(e, { built: true }); }
       scene.add(built.group);
       blocker.add(built.blds, w.k);
-      tiles.set(w.k, { st: 'ok', at: performance.now(), group: built.group, shops: built.shops, spots: built.spots });
+      tiles.set(w.k, { st: 'ok', at: performance.now(), group: built.group, shops: built.shops, spots: built.spots, plan: built.plan });
+      mapDirty = true;
       ok = true;
     } else why = res.status === 429 ? '잠시 뒤에 이어서 불러올게요' : '지도를 받지 못했어요';
   } catch (e){ console.warn('map', e); why = e && e.built ? '이 칸의 지도를 짓지 못했어요' : '지도 서버에 닿지 못했어요'; }
@@ -172,7 +194,7 @@ function fit(){
 new ResizeObserver(fit).observe(canvas);
 
 /* ─── 가게 간판 — 지도의 가게 이름을 건물 벽에. 글씨 그림이 무거워서 슬라임 가까운 것(SIGN_R 안 SIGN_N 개)만 그린다 ─── */
-const SIGN_N = 40, SIGN_R = 130;
+const SIGN_N = 56, SIGN_R = 280;
 const signs = [];
 for (let i = 0; i < SIGN_N; i++){
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 112;
@@ -182,12 +204,16 @@ for (let i = 0; i < SIGN_N; i++){
   scene.add(mesh);
   signs.push({ cv, tex, mesh, shop: null });
 }
+/** 둥근 네모 — ctx.roundRect 가 없는 폰(옛 사파리 · 안드로이드 웹뷰)이 있어 직접 그린다. 없는 채로 부르면 간판이 하나도 안 떴다 */
+function rr(g, x, y, w, h, r){
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
 function drawSign(s, shop){
   const g = s.cv.getContext('2d'), W = 512, H = 112;
   g.clearRect(0, 0, W, H);
-  g.fillStyle = '#FFFFFF'; g.beginPath(); g.roundRect(0, 0, W, H, 18); g.fill();
-  g.fillStyle = shop.col; g.beginPath(); g.roundRect(0, 0, W, H, 18); g.fill();
-  g.fillStyle = 'rgba(255,255,255,.88)'; g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 12); g.fill();
+  g.fillStyle = shop.col; rr(g, 0, 0, W, H, 18); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.9)'; rr(g, 8, 8, W - 16, H - 16, 12); g.fill();
   g.fillStyle = shop.col; g.beginPath(); g.arc(58, H / 2, 38, 0, Math.PI * 2); g.fill();
   g.textBaseline = 'middle'; g.textAlign = 'center';
   g.font = '44px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; g.fillText(shop.icon, 58, H / 2 + 3);
@@ -212,7 +238,8 @@ function placeSigns(){
   for (const sh of want){
     if (shown.has(sh)) continue;
     const s = signs.find(x => !x.shop); if (!s) break;
-    s.shop = sh; drawSign(s, sh);
+    s.shop = sh;
+    try { drawSign(s, sh); } catch (e){ console.warn('sign', e); }
     s.mesh.position.set(sh.x, sh.y, sh.z);
     s.mesh.rotation.set(0, Math.atan2(sh.nx, sh.nz), 0);
     s.mesh.scale.setScalar(sh.w);
@@ -220,8 +247,100 @@ function placeSigns(){
   }
 }
 
+/* ─── 지도 — 오른쪽 위 작은 지도(사용자 요청 '내가 어디 있는지'), 누르면 큰 지도 창 ───
+ * 타일마다 buildTile 이 남긴 평면(plan — 길 · 보행로 · 풀밭 · 물 · 건물)을 2D 로 그린다. 위가 북쪽, 가운데가 나.
+ * 보이는 상자 안의 것만, 0.25초마다 (작은 지도는 늘, 큰 지도는 창이 열렸을 때만). */
+let mapDirty = true, bigR = 300;
+const BIG_RS = [150, 300, 600];
+const mini = $('#mini'), big = $('#bigMap');
+const MC = { ground: '#F4EEE5', green: '#BFE3A6', water: '#9CCFF0', road: '#FFFFFF', edge: '#D8CFC2', path: '#E3CFAE', bld: '#C9BEEA', bldEdge: '#ADA0DA' };
+function sizeCanvas(cv){
+  const r = Math.min(2, devicePixelRatio || 1), w = Math.round(cv.clientWidth * r), h = Math.round(cv.clientHeight * r);
+  if (w && h && (cv.width !== w || cv.height !== h)){ cv.width = w; cv.height = h; }
+  return cv.width && cv.height;
+}
+function paintMap(cv, rad, isBig){
+  if (!sizeCanvas(cv)) return;
+  const g = cv.getContext('2d'), Wd = cv.width, Ht = cv.height, k = Math.min(Wd, Ht) / (rad * 2);
+  const x0 = me.x - Wd / 2 / k, x1 = me.x + Wd / 2 / k, z0 = me.z - Ht / 2 / k, z1 = me.z + Ht / 2 / k;
+  const seen = b => b[2] >= x0 && b[0] <= x1 && b[3] >= z0 && b[1] <= z1;
+  const P = ([x, z]) => [(x - me.x) * k + Wd / 2, (z - me.z) * k + Ht / 2];
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = MC.ground; g.fillRect(0, 0, Wd, Ht);
+  const plans = [...tiles.values()].filter(t => t.plan).map(t => t.plan);
+  const poly = (list, fill, stroke) => {
+    g.beginPath();
+    for (const it of list) if (seen(it.b)){
+      const l = it.line; let [a, b] = P(l[0]); g.moveTo(a, b);
+      for (let i = 1; i < l.length; i++){ [a, b] = P(l[i]); g.lineTo(a, b); }
+      g.closePath();
+    }
+    g.fillStyle = fill; g.fill('evenodd');
+    if (stroke){ g.strokeStyle = stroke; g.lineWidth = Math.max(0.6, k * 0.4); g.stroke(); }
+  };
+  const lines = (list, color, wf) => {
+    g.strokeStyle = color; g.lineCap = g.lineJoin = 'round';
+    for (const it of list) if (seen(it.b)){
+      g.lineWidth = wf(it); g.beginPath();
+      const l = it.line; let [a, b] = P(l[0]); g.moveTo(a, b);
+      for (let i = 1; i < l.length; i++){ [a, b] = P(l[i]); g.lineTo(a, b); }
+      g.stroke();
+    }
+  };
+  for (const p of plans) poly(p.greens, MC.green);
+  for (const p of plans) poly(p.waters, MC.water);
+  for (const p of plans) lines(p.paths, MC.path, () => Math.max(1, k * 1.6));
+  for (const p of plans) lines(p.roads, MC.edge, r => Math.max(2.2, r.wd * k + 2));
+  for (const p of plans) lines(p.roads, MC.road, r => Math.max(1.4, r.wd * k));
+  for (const p of plans) poly(p.blds, MC.bld, isBig ? MC.bldEdge : null);
+  if (isBig){
+    // 가게 — 점과 (가까운 것만) 이름
+    const near = [];
+    for (const t of tiles.values()) if (t.shops) for (const sh of t.shops) if (sh.x > x0 && sh.x < x1 && sh.z > z0 && sh.z < z1) near.push(sh);
+    near.sort((a, b) => ((a.x - me.x) ** 2 + (a.z - me.z) ** 2) - ((b.x - me.x) ** 2 + (b.z - me.z) ** 2));
+    const r0 = Math.max(3, Wd / 150), fs = Math.round(Wd / 34);
+    g.font = `600 ${fs}px 'IBM Plex Sans KR',sans-serif`; g.textBaseline = 'middle';
+    const boxes = [];
+    near.forEach((sh, i) => {
+      const [a, b] = P([sh.x, sh.z]);
+      g.fillStyle = sh.col; g.beginPath(); g.arc(a, b, r0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = r0 * 0.5; g.stroke();
+      if (i >= 40) return;
+      const w = g.measureText(sh.name).width, bx = [a + r0 + 3, b - fs / 2, w, fs];
+      if (boxes.some(q => bx[0] < q[0] + q[2] && q[0] < bx[0] + bx[2] && bx[1] < q[1] + q[3] && q[1] < bx[1] + bx[3])) return;
+      boxes.push(bx);
+      g.lineWidth = fs * 0.22; g.strokeStyle = 'rgba(255,255,255,.92)'; g.strokeText(sh.name, bx[0], b);
+      g.fillStyle = '#3A3656'; g.fillText(sh.name, bx[0], b);
+    });
+  }
+  // 나 — 보는 쪽을 가리키는 세모 (얼굴 쪽 = (sin face, cos face))
+  const s = Math.min(Wd, Ht) * (isBig ? 0.03 : 0.085);
+  g.translate(Wd / 2, Ht / 2); g.rotate(-me.face + Math.PI);
+  g.beginPath(); g.moveTo(0, -s * 1.25); g.lineTo(s * 0.85, s * 0.8); g.lineTo(0, s * 0.35); g.lineTo(-s * 0.85, s * 0.8); g.closePath();
+  g.fillStyle = '#FF5A6E'; g.fill(); g.lineWidth = s * 0.28; g.strokeStyle = '#fff'; g.stroke();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+}
+function drawMaps(){
+  paintMap(mini, 110, false);
+  if (!mapSheet.hidden) paintMap(big, bigR, true);
+}
+const mapSheet = $('#mapSheet');
+function openMap(){ closeSheet(); mapSheet.hidden = false; requestAnimationFrame(() => paintMap(big, bigR, true)); }
+function closeMap(){ mapSheet.hidden = true; }
+mini.addEventListener('click', openMap);
+mapSheet.addEventListener('click', e => { if (e.target === mapSheet || e.target.closest('[data-close]')) closeMap(); });
+function zoom(d){
+  const i = Math.max(0, Math.min(BIG_RS.length - 1, BIG_RS.indexOf(bigR) + d));
+  bigR = BIG_RS[i]; $('#zoomIn').disabled = i === 0; $('#zoomOut').disabled = i === BIG_RS.length - 1;
+  $('#mapScale').textContent = `반경 ${bigR}m`;
+  paintMap(big, bigR, true);
+}
+$('#zoomIn').addEventListener('click', () => zoom(-1));
+$('#zoomOut').addEventListener('click', () => zoom(1));
+addEventListener('keydown', e => { if (e.key === 'Escape') closeMap(); });
+
 /* ─── 매 프레임 ─── */
-let last = performance.now(), loadAt = 0, signAt = 0, camDist = 7;
+let last = performance.now(), loadAt = 0, signAt = 0, mapAt = 0, camDist = 7;
 function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -246,17 +365,20 @@ function frame(now){
     me.vy -= GRAVITY * dt; me.y += me.vy * dt;
     if (me.y <= 0){ me.y = 0; me.vy = 0; }
   }
-  slime.group.position.set(me.x, me.y, me.z);
+  const gh = hAt(me.x, me.z); lastH = gh;
+  slime.group.position.set(me.x, gh + me.y, me.z);
   slime.group.rotation.y = me.face;
   slime.update(dt, me.y > 0 ? 0 : sp, me.y);
-  ground.position.set(me.x, 0, me.z);
+  ground.position.set(me.x, gh - 0.5, me.z);
   // 카메라: 슬라임 뒤 위
   let dist = s.dist * 1.6; const p = s.pitch;
-  const tx = me.x, ty = me.y * 0.5 + 0.7, tz = me.z;
+  const tx = me.x, ty = gh + me.y * 0.5 + 0.7, tz = me.z;
   // 카메라와 슬라임 사이에 건물이 있으면 그 앞으로 당긴다 (건물 속에 들어가 회색 벽만 보이지 않게)
   const ux = Math.sin(yaw) * Math.cos(p), uy = Math.sin(p), uz = Math.cos(yaw) * Math.cos(p);
   for (let d = 0.8; d <= dist; d += 0.4){
-    if (blocker.heightAt(tx + ux * d, tz + uz * d) > ty + uy * d - 0.3){ dist = Math.max(1.2, d - 0.6); break; }
+    const cx = tx + ux * d, cz = tz + uz * d, cy = ty + uy * d;
+    // 건물 · 언덕(오르막에서 뒤를 보면 땅이 카메라를 가린다)
+    if (blocker.heightAt(cx, cz) > cy - 0.3 || hAt(cx, cz) > cy - 0.6){ dist = Math.max(1.2, d - 0.6); break; }
   }
   camDist += (dist - camDist) * Math.min(1, dt * (dist < camDist ? 20 : 3));   // 당길 때는 바로, 물러날 때는 천천히
   dist = camDist;
@@ -264,6 +386,7 @@ function frame(now){
   camera.lookAt(tx, ty, tz);
   if (now - loadAt > 700){ loadAt = now; load(); }
   if (now - signAt > 400){ signAt = now; placeSigns(); }
+  if (now - mapAt > 250){ mapAt = now; drawMaps(); }
   tickCity(now / 1000);
   renderer.render(scene, camera);
 }
