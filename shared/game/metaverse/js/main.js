@@ -10,9 +10,9 @@
  */
 import * as THREE from 'three';
 import { createControls } from '../../world/js/controls.js?v=2026-12-09a';
-import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m5';
-import { createSlime, R } from './slime.js?v=m5';
-import { createDem } from './dem.js?v=m5';
+import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m6';
+import { createSlime, R } from './slime.js?v=m6';
+import { createDem } from './dem.js?v=m6';
 import { trackPresence } from '../../../js/presence.js?v=p2';
 
 const $ = s => document.querySelector(s);
@@ -143,7 +143,7 @@ async function load(){
       try { built = buildTile(buf, w.x, w.y, toXY, hAt); } catch (e){ console.warn('tile', e); throw Object.assign(e, { built: true }); }
       scene.add(built.group);
       blocker.add(built.blds, w.k);
-      tiles.set(w.k, { st: 'ok', at: performance.now(), group: built.group, shops: built.shops, spots: built.spots, plan: built.plan });
+      tiles.set(w.k, { st: 'ok', at: performance.now(), group: built.group, shops: built.shops, spots: built.spots, plan: built.plan, lift: built.lift });
       mapDirty = true;
       ok = true;
     } else why = res.status === 429 ? '잠시 뒤에 이어서 불러올게요' : '지도를 받지 못했어요';
@@ -359,7 +359,7 @@ addEventListener('keydown', e => { if ((e.key === 'v' || e.key === 'V') && !/INP
 paintView();
 
 /* ─── 매 프레임 ─── */
-let last = performance.now(), loadAt = 0, signAt = 0, mapAt = 0, camDist = 7;
+let curbY = 0, last = performance.now(), loadAt = 0, signAt = 0, mapAt = 0, camDist = 7;
 function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -384,7 +384,11 @@ function frame(now){
     me.vy -= GRAVITY * dt; me.y += me.vy * dt;
     if (me.y <= 0){ me.y = 0; me.vy = 0; }
   }
-  const gh = hAt(me.x, me.z); lastH = gh;
+  // 인도 위면 연석 높이만큼 올라선다 (횡단보도 쪽 경사로에서는 차츰)
+  let lf = 0; for (const t of tiles.values()) if (t.lift){ const v = t.lift(me.x, me.z); if (v >= 0){ lf = v; break; } }
+  curbY += (lf - curbY) * Math.min(1, dt * 18);
+  const gr = hAt(me.x, me.z); lastH = gr;
+  const gh = gr + curbY;
   slime.group.position.set(me.x, gh + me.y, me.z);
   slime.group.rotation.y = me.face;
   slime.update(dt, me.y > 0 ? 0 : sp, me.y);
