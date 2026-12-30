@@ -14,6 +14,7 @@
  * 멀리서는 깜빡이기 때문이다. 위에서 내려다보는 카메라라 건물이 그 위에 그려져도 어긋나지 않는다.
  */
 import * as THREE from 'three';
+import { buildSignals } from './signal.js?v=m8';
 import { readTile, rings } from '../../../raise/js/map.js?v=5';
 
 export const Z = 14, N = 1 << Z;
@@ -48,12 +49,12 @@ function clipPoly(pts, E){
   }
   return pts;
 }
-function clipLine(pts, E){        // → 조각들
+function clipLine(pts, E, M = 0){        // → 조각들 (M — 둘레를 이만큼 더 남긴다)
   const out = []; let cur = null;
   for (let i = 0; i + 1 < pts.length; i++){
     const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], dx = x1 - x0, dy = y1 - y0;
     let t0 = 0, t1 = 1, ok = true;
-    for (const [p, q] of [[-dx, x0], [dx, E - x0], [-dy, y0], [dy, E - y0]]){
+    for (const [p, q] of [[-dx, x0 + M], [dx, E + M - x0], [-dy, y0 + M], [dy, E + M - y0]]){
       if (p === 0){ if (q < 0){ ok = false; break; } continue; }
       const r = q / p;
       if (p < 0){ if (r > t1){ ok = false; break; } if (r > t0) t0 = r; }
@@ -125,6 +126,52 @@ function strip(pos, col, line, w, rgb){
     pushTri(pos, col, [x0 + nx, 0, z0 + nz], [x1 - nx, 0, z1 - nz], [x1 + nx, 0, z1 + nz], rgb);
   }
 }
+/* ─── 볼록 다각형 — 인도에서 차도를 도려낸다 (사용자 지적: 테두리만 올라가고 안쪽은 그대로였다) ─── */
+const ccw = p => area2(p) < 0 ? p.slice().reverse() : p;
+/** 볼록 다각형을 직선 a→b 로 가른다 → [안쪽(왼쪽), 바깥쪽] */
+function split(p, a, b){
+  const inn = [], out = [], dx = b[0] - a[0], dz = b[1] - a[1], side = q => dx * (q[1] - a[1]) - dz * (q[0] - a[0]);
+  for (let i = 0; i < p.length; i++){
+    const u = p[i], v = p[(i + 1) % p.length], su = side(u), sv = side(v);
+    if (su >= 0) inn.push(u); if (su <= 0) out.push(u);
+    if ((su > 0 && sv < 0) || (su < 0 && sv > 0)){ const t = su / (su - sv), m = [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t]; inn.push(m); out.push(m); }
+  }
+  return [inn, out];
+}
+const big = p => p.length > 2 && Math.abs(area2(p)) > 0.02;
+/** 볼록 p 에서 볼록 c 를 뺀 조각들 */
+function subtract(p, c){
+  const out = []; let rest = p;
+  for (let i = 0; i < c.length; i++){
+    const [inn, o] = split(rest, c[i], c[(i + 1) % c.length]);
+    if (big(o)) out.push(o);
+    if (!big(inn)) return [p];        // 만나지 않는다 — 쪼개지 않고 그대로
+    rest = inn;
+  }
+  return out;
+}
+const inConvex = (p, x, z) => { for (let i = 0; i < p.length; i++){ const a = p[i], b = p[(i + 1) % p.length]; if ((b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0) return false; } return true; };
+/** 볼록 다각형 모음 — 32m 칸에 나눠 둔다 */
+function polySet(){
+  const g = new Map(), all = [], C = 32;
+  return {
+    all,
+    add(p, main){ p = ccw(p); if (!big(p)) return; const o = { p, main, b: bboxOf(p), n: all.length }; all.push(o);
+      for (let i = Math.floor(o.b[0] / C); i <= Math.floor(o.b[2] / C); i++) for (let j = Math.floor(o.b[1] / C); j <= Math.floor(o.b[3] / C); j++){ const k = i + '_' + j; (g.get(k) || g.set(k, []).get(k)).push(o); } },
+    hit(b){ const r = new Set();
+      for (let i = Math.floor(b[0] / C); i <= Math.floor(b[2] / C); i++) for (let j = Math.floor(b[1] / C); j <= Math.floor(b[3] / C); j++)
+        for (const o of g.get(i + '_' + j) || []) if (o.b[0] < b[2] && o.b[2] > b[0] && o.b[1] < b[3] && o.b[3] > b[1]) r.add(o);
+      return r; },
+    has(x, z){ for (const o of g.get(Math.floor(x / C) + '_' + Math.floor(z / C)) || []) if (x >= o.b[0] && x <= o.b[2] && z >= o.b[1] && z <= o.b[3] && inConvex(o.p, x, z)) return true; return false; }
+  };
+}
+function fan(pos, col, p, rgb){ for (let i = 1; i + 1 < p.length; i++) pushTri(pos, col, [p[0][0], 0, p[0][1]], [p[i][0], 0, p[i][1]], [p[i + 1][0], 0, p[i + 1][1]], rgb); }
+/** 토막 하나의 옆으로 u~v (왼쪽 +) 네모 */
+function slab(x0, z0, x1, z1, u, v){
+  const L = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / L, nz = (x1 - x0) / L;
+  return [[x0 + nx * u, z0 + nz * u], [x1 + nx * u, z1 + nz * u], [x1 + nx * v, z1 + nz * v], [x0 + nx * v, z0 + nz * v]];
+}
+const disc = (x, z, r) => { const p = []; for (let k = 0; k < 14; k++){ const a = k / 14 * Math.PI * 2; p.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); } return p; };
 /** 세운 벽 한 장 (x0,z0)→(x1,z1), 높이 y0~y1 */
 function wall(pos, col, x0, z0, x1, z1, y0, y1, rgb){
   pushTri(pos, col, [x0, y0, z0], [x1, y0, z1], [x1, y1, z1], rgb);
@@ -244,6 +291,10 @@ export function tickCity(t){ if (TEX.water) TEX.water.offset.set(t * 0.012, t * 
 
 const flatOf = map => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, depthWrite: false, map });
 const MAT = { park: flatOf(TEX.grass), water: flatOf(TEX.water), pave: flatOf(TEX.pave), road: flatOf(TEX.asphalt), plain: flatOf(null) };
+// 다리 바닥 — 아래로 다른 길이 지나가므로 땅 위 평면과 달리 깊이를 쓴다 (차선 · 연석은 같은 높이라 앞으로 당긴다)
+const deckOf = (map, pull) => new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, map, polygonOffset: !!pull, polygonOffsetFactor: -pull, polygonOffsetUnits: -pull * 4 });
+Object.assign(MAT, { dRoad: deckOf(TEX.asphalt, 0), dPave: deckOf(TEX.pave, 0), dMark: deckOf(null, 2),
+  face: new THREE.MeshBasicMaterial({ vertexColors: true, depthWrite: false }) });      // 연석 옆면 — 차도에서만 보인다 (뒤에서는 인도에 가린다)
 const bldMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
 const C = {
   park: new THREE.Color('#C8EDC8'), wood: new THREE.Color('#AEDDB4'), water: new THREE.Color('#B6D6FA'), bank: new THREE.Color('#E2DCD2'),
@@ -361,14 +412,14 @@ function slopeShade(hAt, x, z){
   const e = 4, gx = (hAt(x + e, z) - hAt(x - e, z)) / (2 * e), gz = (hAt(x, z + e) - hAt(x, z - e)) / (2 * e);
   return Math.max(0.72, Math.min(1.12, 1 + (gx * LX + gz * LZ) * -2.2 - Math.hypot(gx, gz) * 0.6));
 }
-/* 인도 · 연석은 차도보다 CURB_H 높다 (사용자 요청 — 인도와 연석이 같은 높이, 횡단보도 쪽은 차도 높이로 비스듬히).
-   lift(x, z) 는 그 자리에서 더 올릴 높이, fine(x, z) 가 참인 삼각형은 1.2m 까지 쪼갠다 (경사로가 매끈하게) */
+/* 인도 · 연석은 차도보다 CURB_H 높다 (사용자 요청 — 인도와 연석이 같은 높이, 횡단보도 쪽은 차도 높이로 비스듬히). 실제로는 큰길 차도를 그만큼 낮춘다.
+   lift(x, z) 는 그 자리에서 더 올릴 높이, fine(x, z, 변) 이 돌려준 길이²까지 쪼갠다 (경사로가 매끈하게) */
 const CURB_H = 0.15;
 function drape(pos, col, hAt, lift, fine){
   const P = [], C = [];
   const put = (a, b, c, ca, cb, cc, d) => {
     const l1 = (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2, l2 = (b[0] - c[0]) ** 2 + (b[2] - c[2]) ** 2, l3 = (c[0] - a[0]) ** 2 + (c[2] - a[2]) ** 2, mx = Math.max(l1, l2, l3);
-    const lim = fine && mx > 1.44 && fine((a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3) ? 1.44 : DRAPE * DRAPE;
+    let lim = DRAPE * DRAPE; const f = fine && mx > 1.44 && fine((a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3, Math.sqrt(mx)); if (f) lim = f;
     if (mx > lim && d < 9){
       const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2], mc = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2];
       if (mx === l1){ const m = mid(a, b), cm = mc(ca, cb); put(a, m, c, ca, cm, cc, d + 1); put(m, b, c, cm, cb, cc, d + 1); }
@@ -411,7 +462,21 @@ function terrain(ax, az, bx, bz, hAt){
   return [a, b];
 }
 
-export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
+/** 이 타일의 높이를 257×257 마디로 미리 재 둔다 (dem.js 의 마디와 같은 자리) — 꼭짓점 수십만 개마다 위경도를 다시 푸는 것이 짓는 시간의 절반이었다 */
+function localHeight(tx, ty, toXY, h){
+  const n = 256, [ax, az] = toXY(latOf(ty), lngOf(tx)), [bx, bz] = toXY(latOf(ty + 1), lngOf(tx + 1)), g = new Float32Array((n + 1) * (n + 1)), e = 1e-3;
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) g[j * (n + 1) + i] = h(Math.max(ax + e, Math.min(bx - e, ax + (bx - ax) * i / n)), Math.max(az + e, Math.min(bz - e, az + (bz - az) * j / n)));
+  const kx = n / (bx - ax), kz = n / (bz - az);
+  return (x, z) => {
+    const u = (x - ax) * kx, v = (z - az) * kz;
+    if (u < 0 || v < 0 || u > n || v > n) return h(x, z);
+    const i = Math.min(n - 1, u | 0), j = Math.min(n - 1, v | 0), fu = u - i, fv = v - j, k = j * (n + 1) + i;
+    return (g[k] * (1 - fu) + g[k + 1] * fu) * (1 - fv) + (g[k + n + 1] * (1 - fu) + g[k + n + 2] * fu) * fv;
+  };
+}
+
+export function buildTile(buf, tx, ty, toXY, hAt0 = () => 0){
+  const hAt = localHeight(tx, ty, toXY, hAt0);
   const L = readTile(buf, LAYERS);
   const group = new THREE.Group();
   const blds = [];
@@ -424,8 +489,11 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
   const greens = [];     // 나무를 심을 풀밭 · 숲 { outer, holes, dense }
   const waters = [];     // 물 (나무 · 벤치를 두지 않는다)
   const pois = [];       // 가게 · 정류장 점
+  const cars = [];       // 차도 토막 { x0, z0, x1, z1, h(반폭), sw, bridge } — 타일 둘레 30m 바깥까지 (경계에서 연석이 길을 가로막지 않게)
+  const decks = [];      // 다리 { line, L, h0, h1, out } — 바닥은 양 끝을 곧게 잇는다 (땅은 강 쪽으로 꺼진다)
+  const areas = [];      // 다리 면 (삼각형)
   const P = {};
-  for (const k of ['park', 'water', 'bank', 'side', 'curb', 'path', 'cycle', 'road', 'mark', 'cross', 'bld']) P[k] = [[], []];
+  for (const k of ['park', 'water', 'bank', 'side', 'curb', 'path', 'cycle', 'road', 'mark', 'cross', 'main', 'face', 'dRoad', 'dPath', 'dSide', 'dCurb', 'dMark', 'dFace', 'rail', 'bld']) P[k] = [[], []];
   const fixed = [];      // P.bld 안에서 통째로 한 높이만큼 올릴 자리 [시작, 끝, 높이] — 건물 · 차양 (나머지는 땅을 따라 꼭짓점마다)
   const baseOf = ring => { let m = 1e9; const st = Math.max(1, Math.floor(ring.length / 12)); for (let i = 0; i < ring.length; i += st){ const h = hAt(ring[i][0], ring[i][1]); if (h < m) m = h; } return m; };
   function addBld(q, top, bot){
@@ -452,6 +520,8 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
     props.push({ p, b: bboxOf(p), top: -1e9 });
   };
 
+  const rails = [];
+  const railing = (o, bar) => rails.push([o, bar]);      // 다리 높이는 모든 다리를 안 뒤에 — surfaces 에서 세운다
   // 타일 좌표 → 미터
   const [ax, az] = toXY(latOf(ty), lngOf(tx)), [bx, bz] = toXY(latOf(ty + 1), lngOf(tx + 1));
   for (const name in L){
@@ -466,38 +536,31 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
           if (cls !== 'bridge') continue;
           for (const q0 of polygons(ft.geom, E)){
             const q = { outer: q0.outer.map(w), holes: q0.holes.map(h => h.map(w)) };
-            flat(P.side[0], P.side[1], q, 0, C.side);
-            for (let i = 0; i < q.outer.length; i++){ const [xa, za] = q.outer[i], [xb, zb] = q.outer[(i + 1) % q.outer.length]; wall(P.bld[0], P.bld[1], xa, za, xb, zb, -1.8, 0.05, C.fascia); }
+            const t = [[], []]; flat(t[0], t[1], q, 0, C.side);
+            for (let i = 0; i < t[0].length; i += 9) areas.push([[t[0][i], t[0][i + 2]], [t[0][i + 3], t[0][i + 5]], [t[0][i + 6], t[0][i + 8]]]);
+            for (let i = 0; i < q.outer.length; i++) railing([q.outer[i], q.outer[(i + 1) % q.outer.length]], false);
           }
           continue;
         }
         if (ft.type !== 2 || SKIP.has(cls)) continue;
         const wd = ROAD_W[cls] || 5, sw = SIDE_W[cls] || 0, bridge = g.brunnel === 'bridge';
         const isPath = cls === 'path' || cls === 'track';
-        for (const r of rings(ft.geom)) for (const piece of clipLine(pairs(r), E)){
-          const line = piece.map(w);
-          if (isPath){
-            const cyc = g.subclass === 'cycleway';
-            ribbon(...(cyc ? P.cycle : P.path), line, cyc ? 2.6 : wd, 0, cyc ? C.cycle : C.path);
-            paths.push({ line, sub: g.subclass || '' });
-          } else {
-            if (sw){ ribbon(...P.side, line, wd + sw * 2, 0, C.side); ribbon(...P.curb, line, wd + 0.5, 0, C.curb); }
-            ribbon(...P.road, line, wd, 0, C.road);
-            roads.push({ line, wd, sw, cls, bridge, oneway: !!g.oneway });
+        for (const r of rings(ft.geom)){
+          const src = pairs(r);
+          if (bridge) for (const p of clipLine(src, E, 60)){
+            const l = p.map(w); let Ln = 0; for (let i = 0; i + 1 < l.length; i++) Ln += Math.hypot(l[i + 1][0] - l[i][0], l[i + 1][1] - l[i][1]);
+            if (Ln > 1) decks.push({ line: l, L: Ln, h0: hAt(...l[0]), h1: hAt(...l[l.length - 1]), out: wd / 2 + sw + 0.4 });
           }
-          for (let i = 0; i + 1 < line.length; i++) segs.push([line[i][0], line[i][1], line[i + 1][0], line[i + 1][1], wd / 2 + sw, wd / 2, !isPath, isPath ? -1 : roads.length - 1]);
-          if (bridge){       // 다리 — 옆면(물 위로 두께가 보이게)과 난간, 난간은 지나가지 못한다
-            const e = wd / 2 + sw + 0.1;
-            for (const side of [e, -e]){
-              const o = offsetLine(line, side);
-              for (let i = 0; i + 1 < o.length; i++){
-                const [x0, z0] = o[i], [x1, z1] = o[i + 1];
-                wall(P.bld[0], P.bld[1], x0, z0, x1, z1, -1.8, 0.05, C.fascia);
-                wall(P.bld[0], P.bld[1], x0, z0, x1, z1, 0.05, 1.0, C.rail);
-                const L2 = Math.hypot(x1 - x0, z1 - z0);
-                if (L2 > 0.2) addProp((x0 + x1) / 2, (z0 + z1) / 2, L2 / 2, 0.12, -Math.atan2(z1 - z0, x1 - x0));
-              }
-            }
+          if (!isPath) for (const p of clipLine(src, E, 60)){ const l = p.map(w); for (let i = 0; i + 1 < l.length; i++) cars.push({ x0: l[i][0], z0: l[i][1], x1: l[i + 1][0], z1: l[i + 1][1], h: wd / 2, sw, bridge }); }
+          for (const piece of clipLine(src, E)){
+            const line = piece.map(w);
+            if (isPath){
+              const cyc = g.subclass === 'cycleway';
+              ribbon(...(bridge ? P.dPath : cyc ? P.cycle : P.path), line, cyc ? 2.6 : wd, 0, cyc ? C.cycle : C.path);
+              paths.push({ line, sub: g.subclass || '' });
+            } else roads.push({ line, wd, sw, cls, bridge, oneway: !!g.oneway });
+            for (let i = 0; i + 1 < line.length; i++) segs.push([line[i][0], line[i][1], line[i + 1][0], line[i + 1][1], wd / 2 + sw, wd / 2, !isPath, isPath ? -1 : roads.length - 1]);
+            if (bridge) for (const side of [1, -1]) railing(offsetLine(line, side * (wd / 2 + sw + 0.1)), true);      // 옆면과 난간
           }
         }
         continue;
@@ -580,16 +643,54 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
   fillAddresses();
   markings();
   const ramps = [];       // 횡단보도가 인도에 닿는 자리 — 인도가 차도 높이까지 내려간다
+  const sigs = [];        // 신호등을 세울 횡단보도
   const nodes = crossings();
   const RG = 8, rg = new Map();
   for (const r of ramps){ const k = sk(Math.floor(r[0] / RG), Math.floor(r[1] / RG)); (rg.get(k) || rg.set(k, []).get(k)).push(r); }
-  const rampD = (x, z) => {      // 가장 가까운 경사로까지 (12m 넘으면 99)
-    let m = 99; const ci = Math.floor(x / RG), cj = Math.floor(z / RG);
-    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const [rx, rz] of rg.get(sk(i, j)) || []){ const d = Math.hypot(x - rx, z - rz); if (d < m) m = d; }
+  const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+  /* 높이 — 땅 · 인도 · 골목 · 건물 바닥이 0, **인도 있는 길의 차도만 CURB_H 낮다**. 그래서 연석 안쪽은 어디나 인도와 같은 높이로 채워진다.
+     인도는 횡단보도 끝에서 차도 높이까지 내려간다: 길 방향 1.6m 안은 평평, 3.4m 에서 다 오르고, 차도에서 2.4m 물러나면 다 오른다. */
+  const sideLift = (x, z) => {
+    let m = 1; const ci = Math.floor(x / RG), cj = Math.floor(z / RG);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const [rx, rz, ux, uz] of rg.get(sk(i, j)) || []){
+      const dx = x - rx, dz = z - rz, al = Math.abs(dx * ux + dz * uz), ac = Math.abs(-dx * uz + dz * ux);
+      m = Math.min(m, Math.max(smooth((al - 1.6) / 1.8), smooth((ac - 0.5) / 1.9)));
+    }
+    return -CURB_H * (1 - m);
+  };
+  const nearRamp = (x, z, s) => { const ci = Math.floor(x / RG), cj = Math.floor(z / RG);
+    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const [rx, rz] of rg.get(sk(i, j)) || []) if (Math.hypot(x - rx, z - rz) < 3.8 + s * 0.6) return 1.44; return 0; };
+  const cg = new Map();        // 큰길 토막을 둘레 (반폭 + 9m) 까지 넓혀 넣어 둔다 — 한 칸만 보면 된다
+  for (const c of cars) if (c.sw){ const e = c.h + 9;
+    for (let i = Math.floor((Math.min(c.x0, c.x1) - e) / 16); i <= Math.floor((Math.max(c.x0, c.x1) + e) / 16); i++) for (let j = Math.floor((Math.min(c.z0, c.z1) - e) / 16); j <= Math.floor((Math.max(c.z0, c.z1) + e) / 16); j++){ const k = i * 65536 + j; (cg.get(k) || cg.set(k, []).get(k)).push(c); } }
+  const mainD = (x, z) => {       // 인도 있는 길의 차도까지 (안이면 음수, 9m 넘으면 99)
+    const a = cg.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16)); let m = 99;
+    if (a) for (const c of a){
+      const dx = c.x1 - c.x0, dz = c.z1 - c.z0, t = Math.max(0, Math.min(1, ((x - c.x0) * dx + (z - c.z0) * dz) / (dx * dx + dz * dz || 1)));
+      m = Math.min(m, Math.sqrt((x - c.x0 - dx * t) ** 2 + (z - c.z0 - dz * t) ** 2) - c.h);
+    }
     return m;
   };
-  const curbLift = (x, z) => { const d = rampD(x, z); if (d >= 4.2) return CURB_H; if (d <= 1.7) return 0; const t = (d - 1.7) / 2.5; return CURB_H * t * t * (3 - 2 * t); };
-  const nearRamp = (x, z) => rampD(x, z) < 6.5;
+  const slivers = polySet();
+  const roadLift = (x, z) => slivers.has(x, z) ? -CURB_H : -CURB_H * (1 - smooth(mainD(x, z) / 4));      // 골목은 큰길로 나오며 4m 에 걸쳐 내려간다
+  const nearMain = (x, z, s) => { const d = mainD(x, z); return d > -1 - s * 0.6 && d < 4 + s * 0.6 ? 4 : 0; };
+  /** 다리 바닥이 땅보다 얼마나 높은가 (다리 위가 아니면 null) — R: 다리 줄에서 이만큼까지 다리로 본다 */
+  const deckAt = (x, z, R) => {
+    let best = null;
+    for (const d of decks){
+      if (x < d.b[0] - 45 || x > d.b[2] + 45 || z < d.b[1] - 45 || z > d.b[3] + 45) continue;
+      let t = 0;
+      for (let i = 0; i + 1 < d.line.length; i++){
+        const [x0, z0] = d.line[i], [x1, z1] = d.line[i + 1], dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1e-6;
+        const raw = ((x - x0) * dx + (z - z0) * dz) / (L * L), f = Math.max(0, Math.min(1, raw)), q = Math.hypot(x - x0 - dx * f, z - z0 - dz * f);
+        if (q < (R || d.out) && (!best || q < best[0])) best = [q, d.h0 + (d.h1 - d.h0) * (t + L * f) / d.L];
+        t += L;
+      }
+    }
+    return best ? Math.max(0, best[1] - hAt(x, z)) : null;
+  };
+  for (const d of decks) d.b = bboxOf(d.line);
+  const hDeck = (x, z) => hAt(x, z) + (deckAt(x, z, 40) || 0);
   /** 차도 위인가 (ri 번 길은 빼고) */
   const onCarriage = (x, z, ri) => {
     const ci = Math.floor(x / G), cj = Math.floor(z / G);
@@ -600,7 +701,9 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
     }
     return false;
   };
-  curbFaces();
+  const ground = polySet(), over = polySet();      // 차도 면 — 땅 위 · 다리 위
+  surfaces();
+  const signals = placeSignals();
   const shops = anchorShops();
   furnish();
   // 처음 설 만한 자리 — 인도 위 (가게 앞 · 길가가 보이게). main.js 가 장소에서 가장 가까운 것을 고른다
@@ -654,11 +757,12 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
   function markings(){
     for (const r of roads){
       if (r.wd < 8) continue;
+      const K = r.bridge ? P.dMark : P.mark;
       if (!r.oneway){
-        if (r.wd >= 12) for (const o of [0.22, -0.22]) strip(...P.mark, offsetLine(r.line, o), 0.2, C.yellow);
-        else strip(...P.mark, r.line, 0.28, C.yellow);
+        if (r.wd >= 12) for (const o of [0.22, -0.22]) strip(...K, offsetLine(r.line, o), 0.2, C.yellow);
+        else strip(...K, r.line, 0.28, C.yellow);
       }
-      if (r.wd >= 10) for (const o of r.oneway ? [0] : [r.wd / 4, -r.wd / 4]) for (const d of dashes(offsetLine(r.line, o), 3, 5)) strip(...P.mark, d, 0.18, C.white);
+      if (r.wd >= 10) for (const o of r.oneway ? [0] : [r.wd / 4, -r.wd / 4]) for (const d of dashes(offsetLine(r.line, o), 3, 5)) strip(...K, d, 0.18, C.white);
     }
   }
 
@@ -670,7 +774,12 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
       (at.get(k) || at.set(k, []).get(k)).push([li, vi]);
     }));
     const out = [];
-    for (const occ of at.values()){
+    // 큰길끼리 만나는 꼭짓점 — 왕복이 따로 그려진 길은 한 교차로가 꼭짓점 여럿이라, 그 사이를 잇는 짧은 토막에는 횡단보도를 두지 않는다
+    const hub = new Set();
+    for (const [k, occ] of at){ let n = 0, w = 0; for (const [li, vi] of occ){ const r = roads[li]; if (r.wd < 8) continue; n += (vi > 0) + (vi < r.line.length - 1); w = Math.max(w, r.wd); } if (n >= 3 && w >= 10) hub.add(k); }
+    const inner = (r, vi, dir) => { let t = 0;
+      for (let i = vi; i + dir >= 0 && i + dir < r.line.length; i += dir){ const a = r.line[i], b = r.line[i + dir]; t += Math.hypot(b[0] - a[0], b[1] - a[1]); if (t > 42) return false; if (hub.has(b[0].toFixed(2) + ',' + b[1].toFixed(2))) return true; } return false; };
+    for (const [key, occ] of at){
       const arms = [];
       for (const [li, vi] of occ){
         const r = roads[li];
@@ -686,10 +795,12 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
         const reach = Math.max(...arms.filter(b => b !== a).map(b => b.r.wd / 2 + b.r.sw)) + 1;
         rad = Math.max(rad, reach);
         if (!(a.r.wd >= 8 || (a.r.wd >= 6 && maxW >= 10))) continue;
+        if (hub.has(key) && inner(a.r, a.vi, a.dir)) continue;
         const c = walkFrom(a.r.line, a.vi, a.dir, reach + 1.6);
         if (!c) continue;
         const [cx, cz, tx2, tz2] = c, axx = -tz2, azz = tx2;
-        for (const e of [1, -1]) ramps.push([cx + axx * e * (a.r.wd / 2 + 0.7), cz + azz * e * (a.r.wd / 2 + 0.7)]);
+        if (hub.has(key)) sigs.push({ x: cx, z: cz, tx: tx2, tz: tz2, wd: a.r.wd, oneway: a.r.oneway, car: !(a.r.oneway && a.dir === 1), nx, nz });
+        for (const e of [1, -1]) ramps.push([cx + axx * e * a.r.wd / 2, cz + azz * e * a.r.wd / 2, tx2, tz2]);
         const W = a.r.wd - 0.8, n = Math.floor(W / 1.0), pad = (W - n * 1.0) / 2;
         for (let k = 0; k < n; k++){
           const o = -W / 2 + pad + 0.25 + k + 0.25;
@@ -705,36 +816,168 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
     }
     return out;
   }
-  /** 연석 옆면 — 인도 있는 길의 차도 가장자리에 1m 토막마다 (다른 길의 차도를 가로지르는 토막은 빼고, 경사로에서는 낮아진다) */
-  function curbFaces(){
-    roads.forEach((r, ri) => {
-      if (!r.sw) return;
-      for (const e of [r.wd / 2, -r.wd / 2]){
-        const o = offsetLine(r.line, e);
-        for (let i = 0; i + 1 < o.length; i++){
-          const [x0, z0] = o[i], [x1, z1] = o[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 1.0));
-          for (let k = 0; k < n; k++){
-            const ax2 = x0 + (x1 - x0) * k / n, az2 = z0 + (z1 - z0) * k / n, bx2 = x0 + (x1 - x0) * (k + 1) / n, bz2 = z0 + (z1 - z0) * (k + 1) / n;
-            if (onCarriage((ax2 + bx2) / 2, (az2 + bz2) / 2, ri)) continue;
-            const ha = curbLift(ax2, az2), hb = curbLift(bx2, bz2);
-            if (ha < 0.01 && hb < 0.01) continue;
-            pushTri(P.bld[0], P.bld[1], [ax2, -0.1, az2], [bx2, -0.1, bz2], [bx2, hb, bz2], C.curbSide);
-            pushTri(P.bld[0], P.bld[1], [ax2, -0.1, az2], [bx2, hb, bz2], [ax2, ha, az2], C.curbSide);
-          }
+  /** 차도 · 인도 · 연석을 겹치지 않는 면으로 — 차도(네모 + 꺾이는 데 동그라미)를 모으고, 인도는 거기서 차도를 도려낸다.
+   *  연석은 차도 면을 모두 합친 바깥선에만 선다. 차도에 둘러싸인 빈 땅은 통째로 인도로 채우고(교통섬), 아주 작은 조각은 차도로 메운다. */
+  function surfaces(){
+    const bx0 = Math.min(ax, bx), bz0 = Math.min(az, bz), bx1 = Math.max(ax, bx), bz1 = Math.max(az, bz);
+    const walk = polySet(), walkUp = polySet();
+    const nodesAt = new Map();
+    const arm = (x, z, c, ux, uz) => { const k = x.toFixed(1) + ',' + z.toFixed(1); (nodesAt.get(k) || nodesAt.set(k, { x, z, a: [] }).get(k)).a.push({ h: c.h, o: c.sw ? c.h + c.sw : 0, ux, uz, up: c.bridge }); };
+    for (const c of cars){
+      const L = Math.hypot(c.x1 - c.x0, c.z1 - c.z0); if (L < 0.05) continue;
+      const ux = (c.x1 - c.x0) / L, uz = (c.z1 - c.z0) / L;
+      arm(c.x0, c.z0, c, ux, uz); arm(c.x1, c.z1, c, -ux, -uz);
+      (c.bridge ? over : ground).add(slab(c.x0, c.z0, c.x1, c.z1, c.h, -c.h), !!c.sw);
+      if (c.sw) for (const e of [1, -1]) for (let k = 0, n = Math.ceil(L / 40); k < n; k++){
+        const p = f => [c.x0 + (c.x1 - c.x0) * f, c.z0 + (c.z1 - c.z0) * f], [a0, a1] = p(k / n), [b0, b1] = p((k + 1) / n);
+        (c.bridge ? walkUp : walk).add(slab(a0, a1, b0, b1, e * c.h, e * (c.h + c.sw)));
+      }
+    }
+    for (const { x, z, a } of nodesAt.values()){
+      if (a.length < 2) continue;
+      if (a.length === 2 && a[0].ux * a[1].ux + a[0].uz * a[1].uz < -0.9995 && a[0].h === a[1].h) continue;      // 곧게 이어진다
+      const up = a.every(q => q.up), second = k => a.map(q => q[k]).sort((p, q) => q - p)[1];
+      (up ? over : ground).add(disc(x, z, second('h') * 1.01), a.filter(q => q.o).length > 1);
+      const o = second('o'); if (o) (up ? walkUp : walk).add(disc(x, z, o));
+    }
+    // 둘러싸인 땅 찾기 — 2m 칸으로 칠해 이어진 덩어리를 센다
+    const S = 2, NX = Math.ceil((bx1 - bx0) / S), NZ = Math.ceil((bz1 - bz0) / S), M = new Uint8Array(NX * NZ);
+    for (const set of [ground, over]) for (const { p, b } of set.all)
+      for (let j = Math.max(0, Math.floor((b[1] - bz0) / S)); j <= Math.min(NZ - 1, Math.floor((b[3] - bz0) / S)); j++) for (let i = Math.max(0, Math.floor((b[0] - bx0) / S)); i <= Math.min(NX - 1, Math.floor((b[2] - bx0) / S)); i++)
+        if (!M[j * NX + i] && inConvex(p, bx0 + (i + 0.5) * S, bz0 + (j + 0.5) * S)) M[j * NX + i] = 1;
+    const st = new Int32Array(NX * NZ);
+    for (let q0 = 0; q0 < M.length; q0++){
+      if (M[q0]) continue;
+      let n = 0, top = 0, edge = false; st[top++] = q0; M[q0] = 2;
+      const keep = [];
+      while (top){
+        const q = st[--top], i = q % NX, j = (q - i) / NX; n++;
+        if (keep.length < 800) keep.push(q);
+        if (!i || !j || i === NX - 1 || j === NZ - 1) edge = true;
+        if (i && !M[q - 1]){ M[q - 1] = 2; st[top++] = q - 1; }
+        if (i < NX - 1 && !M[q + 1]){ M[q + 1] = 2; st[top++] = q + 1; }
+        if (j && !M[q - NX]){ M[q - NX] = 2; st[top++] = q - NX; }
+        if (j < NZ - 1 && !M[q + NX]){ M[q + NX] = 2; st[top++] = q + NX; }
+      }
+      if (edge || n >= 800) continue;
+      const at = q => [bx0 + (q % NX + 0.5) * S, bz0 + (Math.floor(q / NX) + 0.5) * S];
+      if (!keep.some(q => mainD(...at(q)) < 3)) continue;              // 골목끼리 둘러싼 땅은 그대로
+      const tiny = n * S * S < 40;
+      if (!tiny && keep.some(q => { const [x, z] = at(q); return blk.contains(x, z) || wat.contains(x, z); })) continue;
+      keep.sort((a, b) => a - b);
+      for (let k = 0; k < keep.length;){       // 줄마다 이어진 칸을 한 네모로 (차도 쪽으로 넉넉히 — 어차피 도려낸다)
+        let e = k; while (e + 1 < keep.length && keep[e + 1] === keep[e] + 1 && keep[e + 1] % NX) e++;
+        const [x0, z0] = at(keep[k]), [x1] = at(keep[e]), g = tiny ? 1.6 : 3;
+        const r = [[x0 - g, z0 - (tiny ? 1.6 : 2.2)], [x1 + g, z0 - (tiny ? 1.6 : 2.2)], [x1 + g, z0 + (tiny ? 1.6 : 2.2)], [x0 - g, z0 + (tiny ? 1.6 : 2.2)]];
+        if (tiny){ ground.add(r, true); slivers.add(r); } else walk.add(r);
+        k = e + 1;
+      }
+    }
+    // 아주 좁은 틈(1.8m 아래) — 두 차도 사이에 낀 부스러기 땅은 차도로 메운다 (칸으로는 놓친다)
+    for (const o of ground.all.slice()) for (let i = 0; i < o.p.length; i++){
+      const [x0, z0] = o.p[i], [x1, z1] = o.p[(i + 1) % o.p.length], L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 1.2); if (L < 0.3) continue;
+      const nx = (z1 - z0) / L, nz = -(x1 - x0) / L;
+      let from = -1;
+      for (let k = 0; k <= n; k++){
+        let gap = false;
+        if (k < n){ const f = (k + 0.5) / n, mx = x0 + (x1 - x0) * f, mz = z0 + (z1 - z0) * f; gap = !ground.has(mx + nx * 0.05, mz + nz * 0.05) && ground.has(mx + nx * 1.8, mz + nz * 1.8) && mainD(mx, mz) < 2; }
+        if (gap && from < 0) from = k;
+        if (!gap && from >= 0){ const a = Math.max(0, from / n - 0.4 / L), b = Math.min(1, k / n + 0.4 / L), u = [x0 + (x1 - x0) * a, z0 + (z1 - z0) * a], v = [x0 + (x1 - x0) * b, z0 + (z1 - z0) * b];
+          const r = [u, v, [v[0] + nx * 1.85, v[1] + nz * 1.85], [u[0] + nx * 1.85, u[1] + nz * 1.85]]; ground.add(r, true); slivers.add(r); from = -1; }
+      }
+    }
+    for (const p of areas) walkUp.add(p);
+    const inBox = p => { for (const [u, v] of [[[bx0, bz0], [bx1, bz0]], [[bx1, bz0], [bx1, bz1]], [[bx1, bz1], [bx0, bz1]], [[bx0, bz1], [bx0, bz0]]]){ p = split(p, u, v)[0]; if (!big(p)) return null; } return p; };
+    for (const [set, out] of [[ground, P.road], [over, P.dRoad]]) for (const { p, main } of set.all){ const q = inBox(p); if (q) fan(...(main && out === P.road ? P.main : out), q, C.road); }
+    for (const [w, cut, out] of [[walk, ground, P.side], [walkUp, over, P.dSide]]) for (const o of w.all){
+      let q = inBox(o.p); if (!q) continue;
+      q = [q];
+      for (const c of cut.hit(o.b)){ const nx = []; for (const f of q) nx.push(...subtract(f, c.p)); q = nx; if (!q.length) break; }
+      for (const f of q) fan(...out, f, C.side);
+    }
+    // 연석 — 차도 면의 변에서 다른 차도 안에 든 데를 빼고 남은 곳
+    for (const [set, face, curb] of [[ground, P.face, P.curb], [over, P.dFace, P.dCurb]]) for (const o of set.all) for (let i = 0; i < o.p.length; i++){
+      const [x0, z0] = o.p[i], [x1, z1] = o.p[(i + 1) % o.p.length], L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.05) continue;
+      const nx = (z1 - z0) / L, nz = -(x1 - x0) / L, ox = x0 + nx * 0.03, oz = z0 + nz * 0.03;      // 바깥쪽
+      if (Math.max(x0, x1) < bx0 || Math.min(x0, x1) > bx1 || Math.max(z0, z1) < bz0 || Math.min(z0, z1) > bz1) continue;
+      let free = [[0, 1]];
+      const eb = [Math.min(x0, x1) - 0.1, Math.min(z0, z1) - 0.1, Math.max(x0, x1) + 0.1, Math.max(z0, z1) + 0.1];
+      for (const s2 of [ground, over]) for (const c of s2.hit(eb)){
+        if (c === o) continue;
+        let t0 = 0, t1 = 1;
+        for (let k = 0; k < c.p.length && t0 < t1; k++){
+          const a = c.p[k], b = c.p[(k + 1) % c.p.length], ex = b[0] - a[0], ez = b[1] - a[1];
+          const f0 = ex * (oz - a[1]) - ez * (ox - a[0]), df = ex * (z1 - z0) - ez * (x1 - x0);
+          if (Math.abs(df) < 1e-9){ if (f0 < 0) t1 = -1; } else if (df > 0) t0 = Math.max(t0, -f0 / df); else t1 = Math.min(t1, -f0 / df);
+        }
+        if (t0 >= t1) continue;
+        const nf = []; for (const [a, b] of free){ if (t1 <= a || t0 >= b){ nf.push([a, b]); continue; } if (t0 > a) nf.push([a, t0]); if (t1 < b) nf.push([t1, b]); }
+        free = nf; if (!free.length) break;
+      }
+      for (const [a, b] of free){
+        const n = Math.ceil((b - a) * L / 1.5);
+        if ((b - a) * L < 0.03) continue;
+        for (let k = 0; k < n; k++){
+          const f = a + (b - a) * k / n, g = a + (b - a) * (k + 1) / n;
+          const px = x0 + (x1 - x0) * f, pz = z0 + (z1 - z0) * f, qx = x0 + (x1 - x0) * g, qz = z0 + (z1 - z0) * g, mx = (px + qx) / 2, mz = (pz + qz) / 2;
+          if (mx < bx0 || mx > bx1 || mz < bz0 || mz > bz1) continue;
+          const tp = sideLift(px, pz), tq = sideLift(qx, qz), bp = roadLift(px, pz), bq = roadLift(qx, qz);
+          if (tp - bp < 0.02 && tq - bq < 0.02) continue;
+          // 차도에서 볼 때 앞면이 되게 감는다
+          pushTri(...face, [px, bp, pz], [qx, tq, qz], [qx, bq, qz], C.curbSide);
+          pushTri(...face, [px, bp, pz], [px, tp, pz], [qx, tq, qz], C.curbSide);
+          const e = 0.28;
+          pushTri(...curb, [px, tp, pz], [px + nx * e, tp, pz + nz * e], [qx + nx * e, tq, qz + nz * e], C.curb);
+          pushTri(...curb, [px, tp, pz], [qx + nx * e, tq, qz + nz * e], [qx, tq, qz], C.curb);
         }
       }
-    });
-  }
-  /** 인도 위면 그 높이 (슬라임이 올라선다) */
-  function sideLift(x, z){
-    if (onCarriage(x, z, -2)) return 0;
-    const ci = Math.floor(x / G), cj = Math.floor(z / G);
-    for (let i = ci - 1; i <= ci + 1; i++) for (let j = cj - 1; j <= cj + 1; j++) for (const s of sg.get(sk(i, j)) || []){
-      if (!s[6] || s[4] <= s[5]) continue;
-      const dx = s[2] - s[0], dz = s[3] - s[1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L2));
-      if (Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) < s[4]) return curbLift(x, z);
     }
-    return 0;
+    // 다리 옆면 · 난간 · 기둥 (6m 토막마다 다리 바닥 높이에)
+    for (const [o, bar] of rails) for (let i = 0; i + 1 < o.length; i++){
+      const [x0, z0] = o[i], [x1, z1] = o[i + 1], L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 6));
+      if (L < 0.1) continue;
+      for (let k = 0; k < n; k++){
+        const px = x0 + (x1 - x0) * k / n, pz = z0 + (z1 - z0) * k / n, qx = x0 + (x1 - x0) * (k + 1) / n, qz = z0 + (z1 - z0) * (k + 1) / n;
+        const hp = hDeck(px, pz), hq = hDeck(qx, qz);
+        const quad = (lo, hi, c) => { pushTri(...P.rail, [px, hp + lo, pz], [qx, hq + lo, qz], [qx, hq + hi, qz], c); pushTri(...P.rail, [px, hp + lo, pz], [qx, hq + hi, qz], [px, hp + hi, pz], c); };
+        quad(-1.2, 0.05, C.fascia);
+        if (bar){
+          quad(0.05, 1.0, C.rail);
+          const m = props.length; addProp((px + qx) / 2, (pz + qz) / 2, L / n / 2, 0.12, -Math.atan2(z1 - z0, x1 - x0));
+          props[m].lo = Math.min(hp, hq);          // 다리 밑을 지나는 슬라임은 막지 않는다
+        }
+      }
+    }
+    for (const d of decks) for (const [x, z, ux, uz] of along(d.line, 24, 12)){
+      const lf = d.out ? deckAt(x, z) : 0; if (!(lf > 2.2) || x < bx0 || x > bx1 || z < bz0 || z > bz1) continue;
+      if (ground.has(x, z)) continue;               // 밑으로 지나는 길 위에는 세우지 않는다
+      const h = hAt(x, z), a = Math.max(0.6, d.out * 0.6), b = 0.6, c = [[a, b], [a, -b], [-a, -b], [-a, b]].map(([u, v]) => [x - uz * u + ux * v, z + ux * u + uz * v]);
+      for (let k = 0; k < 4; k++){ const p = c[k], q = c[(k + 1) % 4]; wall(...P.rail, p[0], p[1], q[0], q[1], h - 1, h + lf - 0.3, C.fascia); }
+      const m = props.length; addProp(x, z, a, b, -Math.atan2(ux, -uz)); props[m].hi = h + lf - 1.5;
+    }
+  }
+  /** 신호등 — 60m 안의 꼭짓점은 한 교차로로 묶어 같은 때 바뀌게 한다. 가장 넓은 길의 방향이 첫째 축, 그것과 엇갈리는 길이 둘째 축 */
+  function placeSignals(){
+    const pt = [], id = new Map();
+    for (const s of sigs){ const k = s.nx.toFixed(1) + ',' + s.nz.toFixed(1); if (!id.has(k)){ id.set(k, pt.length); pt.push({ x: s.nx, z: s.nz, up: pt.length }); } s.n = id.get(k); }
+    const root = i => { while (pt[i].up !== i) i = pt[i].up; return i; };
+    for (let i = 0; i < pt.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(pt[i].x - pt[j].x, pt[i].z - pt[j].z) < 60) pt[root(i)].up = root(j);
+    const main = new Map();
+    for (const s of sigs){ const r = root(s.n), m = main.get(r); if (!m || s.wd > m.wd) main.set(r, s); }
+    for (const s of sigs){
+      const r = root(s.n), m = main.get(r), c = pt[r];
+      s.axis = Math.abs(s.tx * m.tz - s.tz * m.tx) > 0.7 ? 1 : 0;
+      s.off = hash(tx * 512 + Math.round((c.x - ax) / (bx - ax) * 500), ty * 512 + Math.round((c.z - az) / (bz - az) * 500)) % 100;      // 장소와 상관없이 지도 위 자리로
+    }
+    const g = buildSignals(sigs, hAt, (x, z) => !ground.has(x, z) && !blk.contains(x, z));
+    for (const [x, z] of g.posts) addProp(x, z, 0.14);
+    group.add(g.group);
+    return g.tick;
+  }
+  /** 그 자리에서 설 수 있는 높이 — 땅(인도 0 · 차도 −)과, 있으면 다리 바닥 */
+  function standAt(x, z){
+    const g = ground.has(x, z) ? roadLift(x, z) : sideLift(x, z), d = deckAt(x, z);
+    return d === null ? [g] : [g, d + (over.has(x, z) ? -CURB_H : 0)];
   }
   function walkFrom(line, vi, dir, d){        // 꼭짓점 vi 에서 dir 쪽으로 d 만큼 간 자리 [x, z, 방향 x, 방향 z]
     let t = 0;
@@ -824,7 +1067,7 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
         const o = offsetLine(r.line, side * (r.wd / 2 + r.sw * 0.6));
         for (const [x, z] of along(o, 9, 4.5)){
           if (n > 1800) break;
-          if (nearNode(x, z) || !free(x, z, 1.2)) continue;
+          if (nearNode(x, z) || ground.has(x, z) || !free(x, z, 1.2)) continue;
           const rd = near(x, z, 'road'); if (rd && rd.d < 0.5) continue;
           const h = hash(x, z); tree(x, z, 6 + (h % 3), 1.5 + (h % 5) * 0.12, false, h); n++;
         }
@@ -834,7 +1077,7 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
     let nl = 0;
     const lampAt = new Set(), lk = (x, z) => Math.round(x / 8) + '_' + Math.round(z / 8);
     const lampNear = (x, z, R) => { const i = Math.round(x / 8), j = Math.round(z / 8), n = Math.ceil(R / 8); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) if (lampAt.has((i + a) + '_' + (j + b))) return true; return false; };
-    for (const r of roads){
+    for (const r of roads.slice().sort((a, b) => b.sw - a.sw)){      // 큰길부터 — 골목이 먼저면 강남처럼 빽빽한 곳에서 개수를 다 써 버린다
       const big = r.sw > 0;
       if (!big && r.wd < 3) continue;
       const sides = big ? [1, -1] : [1];
@@ -844,16 +1087,17 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
         let Ln = 0; for (let k = 0; k + 1 < o.length; k++) Ln += Math.hypot(o[k + 1][0] - o[k][0], o[k + 1][1] - o[k][1]);
         const every = big ? 34 : 24, st = Ln >= every ? (big && side < 0 ? every * 0.75 : every * 0.25) : Ln * (side < 0 ? 0.62 : 0.38);
         along(o, every, st).forEach(([x0, z0, ux, uz], i) => {
-          if (nl > 1500) return;
+          if (nl > 2200) return;
           let sd = side;
           let x = x0, z = z0;
           if (!big && i % 2){ x = x0 + uz * (r.wd + 0.7); z = z0 - ux * (r.wd + 0.7); sd = -1; }     // 골목은 건너편으로 번갈아
-          if (onCarriage(x, z, -2) || !free(x, z, 0.5) || lampNear(x, z, big ? 14 : 11)) return;
+          if (onCarriage(x, z, -2) || (!r.bridge && ground.has(x, z)) || !free(x, z, 0.5) || lampNear(x, z, big ? 14 : 11)) return;
           lampAt.add(lk(x, z));
           const vx = uz * sd, vz = -ux * sd, ry = Math.atan2(vx, vz);       // 차도 쪽
+          const up = r.bridge ? deckAt(x, z, 40) || 0 : 0;
           const reach = big ? 2.2 : 0.75, px = x + vx * reach, pz = z + vz * reach;
-          if (big){ T.lb.push(mat4(x, 0, z, ry, 1, 1, 1)); T.bb.push(mat4(x, 0, z, ry, 1, 1, 1)); T.pb.push(mat4(px, 0.06, pz, 0, 9.5, 1, 9.5)); T.hb.push(mat4(px, 8.7, pz, 0, 1.1, 0.55, 1.1)); }
-          else { T.ls.push(mat4(x, 0, z, ry, 1, 1, 1)); T.bs.push(mat4(x, 0, z, ry, 1, 1, 1)); T.ps.push(mat4(px, 0.06, pz, 0, 4.6, 1, 4.6)); T.hs.push(mat4(px, 4.3, pz, 0, 0.55, 0.3, 0.55)); }
+          if (big){ T.lb.push(mat4(x, up, z, ry, 1, 1, 1)); T.bb.push(mat4(x, up, z, ry, 1, 1, 1)); T.pb.push(mat4(px, up + 0.06, pz, 0, 9.5, 1, 9.5)); T.hb.push(mat4(px, up + 8.7, pz, 0, 1.1, 0.55, 1.1)); }
+          else { T.ls.push(mat4(x, up, z, ry, 1, 1, 1)); T.bs.push(mat4(x, up, z, ry, 1, 1, 1)); T.ps.push(mat4(px, up + 0.06, pz, 0, 4.6, 1, 4.6)); T.hs.push(mat4(px, up + 4.3, pz, 0, 0.55, 0.3, 0.55)); }
           addProp(x, z, 0.15); nl++;
         });
       }
@@ -913,14 +1157,19 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
     }
   }
 
-  // 그리는 차례: 땅(0) → 공원 → 물 → 물가 → 인도 → 연석 → 보행로 · 자전거길 → 차도 → 차선 → 횡단보도 → (그림자) → 건물(10)
-  const LAY = [['park', 1, MAT.park, 4], ['water', 2, MAT.water, 9], ['bank', 3, MAT.plain], ['side', 4, MAT.pave, 2.2], ['curb', 5, MAT.plain],
-    ['path', 6, MAT.pave, 2.2], ['cycle', 6, MAT.road, 6], ['road', 7, MAT.road, 6], ['mark', 8, MAT.plain], ['cross', 8.5, MAT.plain]];
-  for (const [k, o, mt, uv] of LAY){
-    const up = k === 'side' || k === 'curb';
-    const [pos, col] = up ? drape(P[k][0], P[k][1], hAt, curbLift, nearRamp) : drape(P[k][0], P[k][1], hAt);
+  // 그리는 차례: 땅(0) → 공원 → 물 → 물가 → 보행로 · 자전거길 → 차도 → 차선 → 횡단보도 → 연석 옆면 → 인도 → 연석 → 다리(깊이를 쓴다) → (그림자) → 건물(10)
+  // 인도는 차도보다 높으므로 뒤에 그린다 — 앞에 그렸더니 낮은 차도가 인도 가장자리를 덮어 연석만 선 것처럼 보였다
+  const LAY = [['park', 1, MAT.park, 4], ['water', 2, MAT.water, 9], ['bank', 3, MAT.plain], ['path', 6, MAT.pave, 2.2], ['cycle', 6, MAT.road, 6],
+    ['road', 7, MAT.road, 6, hAt, roadLift, nearMain], ['main', 7.1, MAT.road, 6, hAt, () => -CURB_H], ['mark', 8, MAT.plain, 0, hAt, roadLift], ['cross', 8.5, MAT.plain, 0, hAt, roadLift],
+    ['face', 8.55, MAT.face], ['side', 8.6, MAT.pave, 2.2, hAt, sideLift, nearRamp], ['curb', 8.65, MAT.plain],
+    ['dRoad', 9.1, MAT.dRoad, 6, hDeck, () => -CURB_H], ['dPath', 9.1, MAT.dPave, 2.2, hDeck], ['dSide', 9.2, MAT.dPave, 2.2, hDeck], ['dMark', 9.3, MAT.dMark, 0, hDeck, () => -CURB_H],
+    ['dFace', 9.3, MAT.dMark, 0, hDeck], ['dCurb', 9.4, MAT.dMark, 0, hDeck]];
+  for (const [k, o, mt, uv, h, lf, fine] of LAY){
+    if (!P[k][0].length) continue;
+    const [pos, col] = drape(P[k][0], P[k][1], h || hAt, lf, fine);
     const m = mesh(pos, col, mt, o, uv); if (m) group.add(m);
   }
+  { const m = mesh(P.rail[0], P.rail[1], bldMat, 10); if (m) group.add(m); }
   // 건물 · 차양은 통째로 한 높이, 다리 옆면 · 난간 같은 나머지는 꼭짓점마다 땅을 따라
   { const pos = P.bld[0]; let f = 0; fixed.sort((a, b) => a[0] - b[0]);
     for (let i = 0; i < pos.length; i += 3){
@@ -939,8 +1188,8 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
     blds: blds.map(b => ({ line: b.p, b: b.b })),
   };
   const box = [Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz)];
-  const lift = (x, z) => x < box[0] || x > box[2] || z < box[1] || z > box[3] ? -1 : sideLift(x, z);
-  return { group, blds: blds.concat(props), shops, spots, plan, lift, nb: blds.length };
+  const lift = (x, z) => x < box[0] || x > box[2] || z < box[1] || z > box[3] ? null : standAt(x, z);
+  return { group, blds: blds.concat(props), shops, spots, plan, lift, signals, nb: blds.length };
 }
 
 /* ─── 부딪힘: 건물 바닥을 16m 칸에 나눠 둔다 ─── */
@@ -977,10 +1226,11 @@ export function createBlocker(){
     }
     return c;
   }
-  function inside(x, z){
+  function inside(x, z, y){
     const a = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (!a) return false;
-    for (const { p, b } of a){
+    for (const { p, b, lo, hi } of a){
+      if (y !== undefined && ((lo !== undefined && y < lo - 1) || (hi !== undefined && y > hi))) continue;      // 다리 난간은 밑에서, 기둥은 위에서 막지 않는다
       if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue;
       let c = false;
       for (let i = 0, j = p.length - 1; i < p.length; j = i++){
@@ -992,10 +1242,10 @@ export function createBlocker(){
     return false;
   }
   /** 반지름 r 의 동그라미가 건물에 걸리는가 */
-  function blocked(x, z, r){
-    if (inside(x, z)) return true;
+  function blocked(x, z, r, y){
+    if (inside(x, z, y)) return true;
     for (const rr of r > 1.5 ? [r, r / 2] : [r])
-      for (let k = 0; k < 8; k++){ const a = k * Math.PI / 4; if (inside(x + Math.cos(a) * rr, z + Math.sin(a) * rr)) return true; }
+      for (let k = 0; k < 8; k++){ const a = k * Math.PI / 4; if (inside(x + Math.cos(a) * rr, z + Math.sin(a) * rr, y)) return true; }
     return false;
   }
   return { add, drop, blocked, heightAt, contains: inside };

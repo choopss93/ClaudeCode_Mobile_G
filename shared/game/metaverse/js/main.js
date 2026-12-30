@@ -10,11 +10,11 @@
  */
 import * as THREE from 'three';
 import { createControls } from '../../world/js/controls.js?v=2026-12-09a';
-import { buildTile, createBlocker, tileOf, tickCity, setNight } from './city.js?v=m7';
-import { createSky } from './sky.js?v=m7';
+import { buildTile, createBlocker, tileOf, tickCity, setNight } from './city.js?v=m8';
+import { createSky } from './sky.js?v=m8';
 import { serverNow } from '../../../js/clock.js';
-import { createSlime, R } from './slime.js?v=m7';
-import { createDem } from './dem.js?v=m7';
+import { createSlime, R } from './slime.js?v=m8';
+import { createDem } from './dem.js?v=m8';
 import { trackPresence } from '../../../js/presence.js?v=p2';
 
 const $ = s => document.querySelector(s);
@@ -169,7 +169,7 @@ async function load(){
       try { built = buildTile(buf, w.x, w.y, toXY, hAt); } catch (e){ console.warn('tile', e); throw Object.assign(e, { built: true }); }
       scene.add(built.group);
       blocker.add(built.blds, w.k);
-      tiles.set(w.k, { st: 'ok', at: performance.now(), group: built.group, shops: built.shops, spots: built.spots, plan: built.plan, lift: built.lift });
+      tiles.set(w.k, { st: 'ok', at: performance.now(), group: built.group, shops: built.shops, spots: built.spots, plan: built.plan, lift: built.lift, signals: built.signals });
       mapDirty = true;
       ok = true;
     } else why = res.status === 429 ? '잠시 뒤에 이어서 불러올게요' : '지도를 받지 못했어요';
@@ -385,7 +385,7 @@ addEventListener('keydown', e => { if ((e.key === 'v' || e.key === 'V') && !/INP
 paintView();
 
 /* ─── 매 프레임 ─── */
-let curbY = 0, last = performance.now(), loadAt = 0, signAt = 0, mapAt = 0, camDist = 7;
+let curbY = 0, lastG = 0, last = performance.now(), loadAt = 0, sigAt = 0, signAt = 0, mapAt = 0, camDist = 7;
 function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -399,9 +399,9 @@ function frame(now){
   if (sp > 0.05){
     const nx = me.x + vx * dt, nz = me.z + vz * dt;
     // 건물에 막히면 한쪽 축으로 미끄러진다
-    if (!blocker.blocked(nx, nz, R)){ me.x = nx; me.z = nz; }
-    else if (!blocker.blocked(nx, me.z, R)) me.x = nx;
-    else if (!blocker.blocked(me.x, nz, R)) me.z = nz;
+    if (!blocker.blocked(nx, nz, R, lastG)){ me.x = nx; me.z = nz; }
+    else if (!blocker.blocked(nx, me.z, R, lastG)) me.x = nx;
+    else if (!blocker.blocked(me.x, nz, R, lastG)) me.z = nz;
     const want = firstP ? Math.atan2(-Math.sin(yaw), -Math.cos(yaw)) : Math.atan2(vx, vz);
     let d = want - me.face; d = Math.atan2(Math.sin(d), Math.cos(d));
     me.face += d * Math.min(1, dt * 10);
@@ -410,11 +410,13 @@ function frame(now){
     me.vy -= GRAVITY * dt; me.y += me.vy * dt;
     if (me.y <= 0){ me.y = 0; me.vy = 0; }
   }
-  // 인도 위면 연석 높이만큼 올라선다 (횡단보도 쪽 경사로에서는 차츰)
-  let lf = 0; for (const t of tiles.values()) if (t.lift){ const v = t.lift(me.x, me.z); if (v >= 0){ lf = v; break; } }
-  curbY += (lf - curbY) * Math.min(1, dt * 18);
+  // 차도는 인도보다 낮고, 다리 바닥은 땅보다 높다 — 설 수 있는 높이 가운데 지금 높이에서 올라설 만한(1.2m) 가장 높은 것
   const gr = hAt(me.x, me.z); lastH = gr;
-  const gh = gr + curbY;
+  let lf = 0;
+  for (const t of tiles.values()) if (t.lift){ const v = t.lift(me.x, me.z); if (v){ lf = v[0]; if (v[1] !== undefined && gr + v[1] < lastG + 1.2) lf = Math.max(lf, v[1]); break; } }
+  if (Math.abs(lf - curbY) > 6) curbY = lf;
+  curbY += (lf - curbY) * Math.min(1, dt * 18);
+  const gh = gr + curbY; lastG = gh;
   slime.group.position.set(me.x, gh + me.y, me.z);
   slime.group.rotation.y = me.face;
   slime.update(dt, me.y > 0 ? 0 : sp, me.y);
@@ -446,6 +448,7 @@ function frame(now){
   if (now - signAt > 400){ signAt = now; placeSigns(); }
   if (now - mapAt > 250){ mapAt = now; drawMaps(); }
   tickCity(now / 1000);
+  if (now - sigAt > 240){ sigAt = now; const sec = serverNow() / 1000; for (const t of tiles.values()) if (t.signals) t.signals(sec); }
   paintSky(now);
   renderer.render(scene, camera);
 }
