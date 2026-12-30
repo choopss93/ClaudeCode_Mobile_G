@@ -10,9 +10,9 @@
  */
 import * as THREE from 'three';
 import { createControls } from '../../world/js/controls.js?v=2026-12-09a';
-import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m4';
-import { createSlime, R } from './slime.js?v=m4';
-import { createDem } from './dem.js?v=m4';
+import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m5';
+import { createSlime, R } from './slime.js?v=m5';
+import { createDem } from './dem.js?v=m5';
 import { trackPresence } from '../../../js/presence.js?v=p2';
 
 const $ = s => document.querySelector(s);
@@ -340,6 +340,24 @@ $('#zoomIn').addEventListener('click', () => zoom(-1));
 $('#zoomOut').addEventListener('click', () => zoom(1));
 addEventListener('keydown', e => { if (e.key === 'Escape') closeMap(); });
 
+/* ─── 1인칭 · 3인칭 (사용자 요청 — '뷰를 1인칭으로 볼 수도 있게') ───
+   1인칭은 슬라임 눈높이(EYE)에서 보는 쪽(yaw)을 그대로 본다. 슬라임은 감추고(제 몸 속이 보이므로), 걸으면 보는 쪽을 향한다.
+   위아래는 3인칭의 기울기(pitch 0.16~1.1)를 고개 각도(pitch − 0.55)로 바꿔 쓴다 — 기본(0.5)이 거의 수평, 손가락을 올리면 위, 내리면 아래 (옆으로 끌기와 같은 결). 고른 것은 기기에 기억. */
+const EYE = 1.25;
+let firstP = localStorage.getItem('metaverse.view') === 'fp';
+function paintView(){
+  const b = $('#viewBtn');
+  b.textContent = firstP ? '3인칭' : '1인칭';
+  b.classList.toggle('fp', firstP);
+  b.setAttribute('aria-label', firstP ? '3인칭으로 보기' : '1인칭으로 보기');
+  slime.group.visible = !firstP;
+  camera.near = firstP ? 0.08 : 0.3; camera.updateProjectionMatrix();
+}
+function toggleView(){ firstP = !firstP; localStorage.setItem('metaverse.view', firstP ? 'fp' : 'tp'); paintView(); }
+$('#viewBtn').addEventListener('click', toggleView);
+addEventListener('keydown', e => { if ((e.key === 'v' || e.key === 'V') && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) toggleView(); });
+paintView();
+
 /* ─── 매 프레임 ─── */
 let last = performance.now(), loadAt = 0, signAt = 0, mapAt = 0, camDist = 7;
 function frame(now){
@@ -358,7 +376,7 @@ function frame(now){
     if (!blocker.blocked(nx, nz, R)){ me.x = nx; me.z = nz; }
     else if (!blocker.blocked(nx, me.z, R)) me.x = nx;
     else if (!blocker.blocked(me.x, nz, R)) me.z = nz;
-    const want = Math.atan2(vx, vz);
+    const want = firstP ? Math.atan2(-Math.sin(yaw), -Math.cos(yaw)) : Math.atan2(vx, vz);
     let d = want - me.face; d = Math.atan2(Math.sin(d), Math.cos(d));
     me.face += d * Math.min(1, dt * 10);
   }
@@ -371,6 +389,14 @@ function frame(now){
   slime.group.rotation.y = me.face;
   slime.update(dt, me.y > 0 ? 0 : sp, me.y);
   ground.position.set(me.x, gh - 0.5, me.z);
+  if (firstP){
+    // 1인칭 — 눈높이에서 보는 쪽으로. 뛰면 눈도 같이 오른다
+    const look = s.pitch - 0.55, ey = gh + me.y + EYE;
+    camera.position.set(me.x, ey, me.z);
+    camera.lookAt(me.x - Math.sin(yaw) * Math.cos(look), ey + Math.sin(look), me.z - Math.cos(yaw) * Math.cos(look));
+    camDist = 1.2;
+    me.face = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));      // 작은 지도의 세모도 보는 쪽으로
+  } else {
   // 카메라: 슬라임 뒤 위
   let dist = s.dist * 1.6; const p = s.pitch;
   const tx = me.x, ty = gh + me.y * 0.5 + 0.7, tz = me.z;
@@ -385,6 +411,7 @@ function frame(now){
   dist = camDist;
   camera.position.set(tx + Math.sin(yaw) * Math.cos(p) * dist, ty + Math.sin(p) * dist, tz + Math.cos(yaw) * Math.cos(p) * dist);
   camera.lookAt(tx, ty, tz);
+  }
   if (now - loadAt > 700){ loadAt = now; load(); }
   if (now - signAt > 400){ signAt = now; placeSigns(); }
   if (now - mapAt > 250){ mapAt = now; drawMaps(); }
