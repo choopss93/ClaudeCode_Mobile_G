@@ -276,13 +276,51 @@ const GEO = {
   benchLeg: merge([[box(0.06, 0.45, 0.4), -0.68, 0.225, 0], [box(0.06, 0.45, 0.4), 0.68, 0.225, 0], [box(0.06, 0.4, 0.06), -0.68, 0.7, -0.21], [box(0.06, 0.4, 0.06), 0.68, 0.7, -0.21]]),
   shelter: merge([[box(3.4, 0.14, 1.7), 0, 2.55, 0.1], [box(0.1, 2.5, 0.1), -1.6, 1.25, -0.65], [box(0.1, 2.5, 0.1), 1.6, 1.25, -0.65], [box(0.1, 2.5, 0.1), -1.6, 1.25, 0.8], [box(0.1, 2.5, 0.1), 1.6, 1.25, 0.8]]),
   glass: merge([[box(3.2, 1.9, 0.05), 0, 1.3, -0.7]]),
-  pole: merge([[box(0.08, 2.6, 0.08), 0, 1.3, 0], [box(0.5, 0.5, 0.05), 0, 2.6, 0]])
+  pole: merge([[box(0.08, 2.6, 0.08), 0, 1.3, 0], [box(0.5, 0.5, 0.05), 0, 2.6, 0]]),
+  // 가로등 — 큰길은 높게(9m) 팔을 길게, 골목은 낮게(4.5m). 앞(+Z)이 차도 쪽
+  lampBig: merge([[new THREE.CylinderGeometry(0.09, 0.14, 9, 8), 0, 4.5, 0], [box(0.12, 0.12, 2.4), 0, 8.9, 1.15], [box(0.5, 0.2, 0.9), 0, 8.85, 2.2]]),
+  lampSmall: merge([[new THREE.CylinderGeometry(0.06, 0.09, 4.5, 6), 0, 2.25, 0], [box(0.08, 0.08, 0.8), 0, 4.45, 0.35], [box(0.3, 0.14, 0.42), 0, 4.4, 0.75]]),
+  bulbBig: box(0.4, 0.05, 0.72).translate(0, 8.73, 2.2),
+  bulbSmall: box(0.24, 0.05, 0.34).translate(0, 4.32, 0.75),
+  pool: new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2),
+  halo: new THREE.IcosahedronGeometry(1, 0)
 };
 const lam = c => new THREE.MeshLambertMaterial({ color: c });
 const PMAT = {
   trunk: lam('#C9A585'), crown: new THREE.MeshLambertMaterial({ color: '#FFFFFF' }), benchWood: lam('#E8C39C'), benchLeg: lam('#A7ACC2'),
   shelter: lam('#9FC2F2'), glass: new THREE.MeshLambertMaterial({ color: '#E3F0FB', transparent: true, opacity: 0.55 }), pole: lam('#7FA9E8')
 };
+/* 가로등 재질 — 밤의 정도(setNight)에 따라 켜진다. 큰길은 밝고 넓게, 골목은 작고 조금 어둡게 */
+function poolTex(){
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const PT = poolTex();
+const glow = (c, map) => new THREE.MeshBasicMaterial({ color: c, map, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+const LMAT = {
+  pole: lam('#B7BCD3'), poleS: lam('#A9AEC6'),
+  bulbBig: new THREE.MeshBasicMaterial({ color: '#E6E3EE' }), bulbSmall: new THREE.MeshBasicMaterial({ color: '#E6E3EE' }),
+  poolBig: glow('#FFE3A6', PT), poolSmall: glow('#FFC983', PT), haloBig: glow('#FFE9B8'), haloSmall: glow('#FFD49A')
+};
+const OFF = new THREE.Color('#E6E3EE'), ON_B = new THREE.Color('#FFF4D2'), ON_S = new THREE.Color('#FFD99A');
+const NIGHT_TINT = new THREE.Color('#6C77A8');
+/** 밤의 정도 0(낮)~1(밤) — 땅 · 길(빛을 받지 않는 평면)을 어둡게 하고 가로등을 켠다 */
+export function setNight(n){
+  const c = new THREE.Color(1, 1, 1).lerp(NIGHT_TINT, n * 0.92);
+  setNight.tint = c;
+  for (const m of Object.values(MAT)) m.color.copy(c);
+  groundMat.color.copy(c);
+  const on = sm01((n - 0.25) / 0.5);
+  LMAT.bulbBig.color.copy(OFF).lerp(ON_B, on); LMAT.bulbSmall.color.copy(OFF).lerp(ON_S, on * 0.85);
+  LMAT.poolBig.opacity = 0.62 * on; LMAT.poolSmall.opacity = 0.34 * on;
+  LMAT.haloBig.opacity = 0.42 * on; LMAT.haloSmall.opacity = 0.24 * on;
+  for (const k of ['poolBig', 'poolSmall', 'haloBig', 'haloSmall']) LMAT[k].visible = on > 0.01;
+}
+const sm01 = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const CROWN = ['#A3DCA3', '#B8E5A4', '#93D2A6', '#ACE0BC', '#C6E8A2', '#9BD7B5'].map(c => new THREE.Color(c));
 function instanced(geo, mat, mats, colors, hAt){
   if (!mats.length) return null;
@@ -766,7 +804,7 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
 
   /** 가로수 · 공원 나무 · 벤치 · 버스 정류장 */
   function furnish(){
-    const T = { trunk: [], round: [], cone: [], rc: [], cc: [], bw: [], bl: [], sh: [], gl: [], po: [] };
+    const T = { trunk: [], round: [], cone: [], rc: [], cc: [], bw: [], bl: [], sh: [], gl: [], po: [], lb: [], ls: [], pb: [], ps: [], hb: [], hs: [], bb: [], bs: [] };
     const taken = new Set();      // 2m 칸 — 나무끼리 · 벤치와 겹치지 않게
     const isTaken = (x, z) => { const i = Math.round(x / 2), j = Math.round(z / 2); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (taken.has((i + a) + '_' + (j + b))) return true; return false; };
     const nearNode = (x, z) => nodes.some(([nx, nz, r]) => (x - nx) ** 2 + (z - nz) ** 2 < r * r);
@@ -790,6 +828,34 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
           const rd = near(x, z, 'road'); if (rd && rd.d < 0.5) continue;
           const h = hash(x, z); tree(x, z, 6 + (h % 3), 1.5 + (h % 5) * 0.12, false, h); n++;
         }
+      }
+    }
+    // 가로등 — 인도 있는 큰길은 양쪽 34m 마다 엇갈려 높고 밝게, 골목은 한쪽씩 번갈아 24m 마다 작고 조금 어둡게
+    let nl = 0;
+    const lampAt = new Set(), lk = (x, z) => Math.round(x / 8) + '_' + Math.round(z / 8);
+    const lampNear = (x, z, R) => { const i = Math.round(x / 8), j = Math.round(z / 8), n = Math.ceil(R / 8); for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) if (lampAt.has((i + a) + '_' + (j + b))) return true; return false; };
+    for (const r of roads){
+      const big = r.sw > 0;
+      if (!big && r.wd < 3) continue;
+      const sides = big ? [1, -1] : [1];
+      for (const side of sides){
+        const o = offsetLine(r.line, side * (r.wd / 2 + (big ? 0.55 : 0.35)));
+        // 길 토막이 짧아(교차로 사이 · 타일 경계) 간격보다 짧은 것이 많다 — 짧은 토막도 가운데쯤 하나, 이웃 등과는 떨어지게(lampNear)
+        let Ln = 0; for (let k = 0; k + 1 < o.length; k++) Ln += Math.hypot(o[k + 1][0] - o[k][0], o[k + 1][1] - o[k][1]);
+        const every = big ? 34 : 24, st = Ln >= every ? (big && side < 0 ? every * 0.75 : every * 0.25) : Ln * (side < 0 ? 0.62 : 0.38);
+        along(o, every, st).forEach(([x0, z0, ux, uz], i) => {
+          if (nl > 1500) return;
+          let sd = side;
+          let x = x0, z = z0;
+          if (!big && i % 2){ x = x0 + uz * (r.wd + 0.7); z = z0 - ux * (r.wd + 0.7); sd = -1; }     // 골목은 건너편으로 번갈아
+          if (onCarriage(x, z, -2) || !free(x, z, 0.5) || lampNear(x, z, big ? 14 : 11)) return;
+          lampAt.add(lk(x, z));
+          const vx = uz * sd, vz = -ux * sd, ry = Math.atan2(vx, vz);       // 차도 쪽
+          const reach = big ? 2.2 : 0.75, px = x + vx * reach, pz = z + vz * reach;
+          if (big){ T.lb.push(mat4(x, 0, z, ry, 1, 1, 1)); T.bb.push(mat4(x, 0, z, ry, 1, 1, 1)); T.pb.push(mat4(px, 0.06, pz, 0, 9.5, 1, 9.5)); T.hb.push(mat4(px, 8.7, pz, 0, 1.1, 0.55, 1.1)); }
+          else { T.ls.push(mat4(x, 0, z, ry, 1, 1, 1)); T.bs.push(mat4(x, 0, z, ry, 1, 1, 1)); T.ps.push(mat4(px, 0.06, pz, 0, 4.6, 1, 4.6)); T.hs.push(mat4(px, 4.3, pz, 0, 0.55, 0.3, 0.55)); }
+          addProp(x, z, 0.15); nl++;
+        });
       }
     }
     // 벤치 — 공원 안 산책로 옆, 30m 마다 번갈아
@@ -837,8 +903,14 @@ export function buildTile(buf, tx, ty, toXY, hAt = () => 0){
     for (const m of [
       instanced(GEO.trunk, PMAT.trunk, T.trunk, null, hAt), instanced(GEO.round, PMAT.crown, T.round, T.rc, hAt), instanced(GEO.cone, PMAT.crown, T.cone, T.cc, hAt),
       instanced(GEO.benchWood, PMAT.benchWood, T.bw, null, hAt), instanced(GEO.benchLeg, PMAT.benchLeg, T.bl, null, hAt),
-      instanced(GEO.shelter, PMAT.shelter, T.sh, null, hAt), instanced(GEO.glass, PMAT.glass, T.gl, null, hAt), instanced(GEO.pole, PMAT.pole, T.po, null, hAt)
+      instanced(GEO.shelter, PMAT.shelter, T.sh, null, hAt), instanced(GEO.glass, PMAT.glass, T.gl, null, hAt), instanced(GEO.pole, PMAT.pole, T.po, null, hAt),
+      instanced(GEO.lampBig, LMAT.pole, T.lb, null, hAt), instanced(GEO.lampSmall, LMAT.poleS, T.ls, null, hAt),
+      instanced(GEO.bulbBig, LMAT.bulbBig, T.bb, null, hAt), instanced(GEO.bulbSmall, LMAT.bulbSmall, T.bs, null, hAt)
     ]) if (m) group.add(m);
+    // 불빛 고임(땅) · 불빛 둘레 — 차례는 횡단보도(8.5) 뒤 · 그림자(9) 앞, 무리 · 깊이를 쓰지 않는다
+    for (const [geo, mt, list, o] of [[GEO.pool, LMAT.poolBig, T.pb, 8.8], [GEO.pool, LMAT.poolSmall, T.ps, 8.8], [GEO.halo, LMAT.haloBig, T.hb, 11], [GEO.halo, LMAT.haloSmall, T.hs, 11]]){
+      const m = instanced(geo, mt, list, null, hAt); if (m){ m.renderOrder = o; group.add(m); }
+    }
   }
 
   // 그리는 차례: 땅(0) → 공원 → 물 → 물가 → 인도 → 연석 → 보행로 · 자전거길 → 차도 → 차선 → 횡단보도 → (그림자) → 건물(10)

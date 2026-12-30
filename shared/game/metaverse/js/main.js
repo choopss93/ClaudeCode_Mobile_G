@@ -10,9 +10,11 @@
  */
 import * as THREE from 'three';
 import { createControls } from '../../world/js/controls.js?v=2026-12-09a';
-import { buildTile, createBlocker, tileOf, tickCity } from './city.js?v=m6';
-import { createSlime, R } from './slime.js?v=m6';
-import { createDem } from './dem.js?v=m6';
+import { buildTile, createBlocker, tileOf, tickCity, setNight } from './city.js?v=m7';
+import { createSky } from './sky.js?v=m7';
+import { serverNow } from '../../../js/clock.js';
+import { createSlime, R } from './slime.js?v=m7';
+import { createDem } from './dem.js?v=m7';
 import { trackPresence } from '../../../js/presence.js?v=p2';
 
 const $ = s => document.querySelector(s);
@@ -38,14 +40,38 @@ renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const SKY = new THREE.Color('#CFE7FA');
 const scene = new THREE.Scene();
-scene.background = SKY;
-scene.fog = new THREE.Fog(SKY, 140, 460);
+scene.background = SKY.clone();
+scene.fog = new THREE.Fog(SKY.clone(), 140, 460);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.3, 900);
 // three r155+ 의 빛 세기는 예전의 π 배 기준 — 건물 벽이 잿빛으로 가라앉지 않게 넉넉히
-scene.add(new THREE.HemisphereLight('#FFFFFF', '#EADFD2', 2.6));
+const hemi = new THREE.HemisphereLight('#FFFFFF', '#EADFD2', 2.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight('#FFF6E8', 2.2);
 sun.position.set(-0.5, 1, 0.35);
 scene.add(sun);
+/* 해 · 달 · 별 — 서버 시각과 지금 장소로 실제 자리에 (sky.js). 주소에 #t=21 · #t=6:30 처럼 붙이면 그 한국 시각으로 고정 (확인용) */
+const skyS = createSky(scene);
+const HEMI_DAY = new THREE.Color('#FFFFFF'), HEMI_NIGHT = new THREE.Color('#8D9AD6'), SUN_WARM = new THREE.Color('#FFC27A'), SUN_DAY = new THREE.Color('#FFF6E8'), MOON_C = new THREE.Color('#B9C6FF');
+function skyNow(){
+  const m = /t=(\d{1,2})(?::(\d\d))?/.exec(location.hash), now = serverNow();
+  if (!m) return now;
+  const KST = 9 * 3600000, mid = Math.floor((now + KST) / 86400000) * 86400000 - KST;
+  return mid + (+m[1] + (+(m[2] || 0)) / 60) * 3600000;
+}
+let skyLast = 0;
+function paintSky(t){
+  const lat = origin ? origin.lat : PLACES[0].lat, lng = origin ? origin.lng : PLACES[0].lng;
+  const r = skyS.update(skyNow(), lat, lng, camera);
+  scene.background.copy(r.sky); scene.fog.color.copy(r.sky);
+  if (t - skyLast < 500) return;      // 빛 · 땅 색은 0.5초마다
+  skyLast = t;
+  hemi.intensity = 0.75 + 1.85 * r.day;
+  hemi.color.copy(HEMI_NIGHT).lerp(HEMI_DAY, r.day);
+  const sunUp = Math.max(0, Math.min(1, (r.sunAlt + 2) / 12));
+  if (sunUp > 0){ sun.position.copy(r.sunDir); sun.intensity = 2.2 * sunUp; sun.color.copy(SUN_WARM).lerp(SUN_DAY, Math.min(1, r.sunAlt / 15)); }
+  else { sun.position.copy(r.moonDir.y > 0 ? r.moonDir : new THREE.Vector3(0, 1, 0)); sun.intensity = 0.55 * r.moonUp * (0.3 + 0.7 * r.lit); sun.color.copy(MOON_C); }
+  setNight(r.night);
+  ground.material.color.set('#F4EEE5').multiply(setNight.tint);
+}
 // 땅 — 슬라임을 따라다니는 넓은 판 (타일이 없는 곳도 땅은 있다)
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshBasicMaterial({ color: '#F4EEE5', depthWrite: false }));
 ground.rotation.x = -Math.PI / 2;
@@ -420,6 +446,7 @@ function frame(now){
   if (now - signAt > 400){ signAt = now; placeSigns(); }
   if (now - mapAt > 250){ mapAt = now; drawMaps(); }
   tickCity(now / 1000);
+  paintSky(now);
   renderer.render(scene, camera);
 }
 
