@@ -14,7 +14,7 @@
  * 멀리서는 깜빡이기 때문이다. 위에서 내려다보는 카메라라 건물이 그 위에 그려져도 어긋나지 않는다.
  */
 import * as THREE from 'three';
-import { buildSignals } from './signal.js?v=m8';
+import { buildSignals } from './signal.js?v=m9';
 import { readTile, rings } from '../../../raise/js/map.js?v=5';
 
 export const Z = 14, N = 1 << Z;
@@ -1181,7 +1181,7 @@ export function buildTile(buf, tx, ty, toXY, hAt0 = () => 0){
   // 작은 지도에 그릴 평면 (main.js 의 지도) — 선은 상자를 붙여 둔다 (보이는 것만 그리게)
   const lb = line => { const b = bboxOf(line); return { line, b }; };
   const plan = {
-    roads: roads.map(r => ({ ...lb(r.line), wd: r.wd + r.sw * 2 })),
+    roads: roads.map(r => ({ ...lb(r.line), wd: r.wd + r.sw * 2, cw: r.wd, oneway: r.oneway, bridge: r.bridge })),
     paths: paths.map(p => lb(p.line)),
     greens: greens.map(q => lb(q.outer)),
     waters: waters.map(lb),

@@ -10,11 +10,12 @@
  */
 import * as THREE from 'three';
 import { createControls } from '../../world/js/controls.js?v=2026-12-09a';
-import { buildTile, createBlocker, tileOf, tickCity, setNight } from './city.js?v=m8';
-import { createSky } from './sky.js?v=m8';
+import { buildTile, createBlocker, tileOf, tickCity, setNight } from './city.js?v=m9';
+import { createBuses } from './bus.js?v=m9';
+import { createSky } from './sky.js?v=m9';
 import { serverNow } from '../../../js/clock.js';
-import { createSlime, R } from './slime.js?v=m8';
-import { createDem } from './dem.js?v=m8';
+import { createSlime, R } from './slime.js?v=m9';
+import { createDem } from './dem.js?v=m9';
 import { trackPresence } from '../../../js/presence.js?v=p2';
 
 const $ = s => document.querySelector(s);
@@ -69,7 +70,7 @@ function paintSky(t){
   const sunUp = Math.max(0, Math.min(1, (r.sunAlt + 2) / 12));
   if (sunUp > 0){ sun.position.copy(r.sunDir); sun.intensity = 2.2 * sunUp; sun.color.copy(SUN_WARM).lerp(SUN_DAY, Math.min(1, r.sunAlt / 15)); }
   else { sun.position.copy(r.moonDir.y > 0 ? r.moonDir : new THREE.Vector3(0, 1, 0)); sun.intensity = 0.55 * r.moonUp * (0.3 + 0.7 * r.lit); sun.color.copy(MOON_C); }
-  setNight(r.night);
+  setNight(r.night); buses.night(r.night);
   ground.material.color.set('#F4EEE5').multiply(setNight.tint);
 }
 // 땅 — 슬라임을 따라다니는 넓은 판 (타일이 없는 곳도 땅은 있다)
@@ -105,6 +106,11 @@ function hAt(x, z){
   return h - h0;
 }
 
+/* 강남역 실시간 버스 (bus.js) — 지도가 깔린 곳에만 그린다 */
+const buses = createBuses({ scene, toXY: (la, ln) => origin ? toXY(la, ln) : [0, 0], roads: () => [...tiles.values()].filter(t => t.plan).map(t => t.plan.roads),
+  me: { get x(){ return me.x; }, get z(){ return me.z; } },
+  ground(x, z, up){ for (const t of tiles.values()) if (t.lift){ const v = t.lift(x, z); if (v) return hAt(x, z) + (up && v[1] !== undefined ? v[1] : v[0]); } return null; } });
+
 /** 타일 치우기 — 나무 · 벤치 모양은 모든 타일이 나눠 쓰므로(userData.shared) 지우지 않는다 */
 function dropTile(k, t){
   if (t.group){
@@ -124,7 +130,7 @@ function setPlace(p){
   origin = { lat: p.lat, lng: p.lng, kx: 111320 * Math.cos(p.lat * Math.PI / 180) };
   h0 = null; lastH = 0;
   me.x = 0; me.z = 0; me.y = 0; me.vy = 0;
-  needFree = true;
+  needFree = true; buses.move();
   $('#placeName').textContent = p.name;
   try { localStorage.setItem('metaverse.place', JSON.stringify(p)); } catch (_){}
   status('지도를 불러오는 중…');
@@ -340,6 +346,12 @@ function paintMap(cv, rad, isBig){
       g.fillStyle = '#3A3656'; g.fillText(sh.name, bx[0], b);
     });
   }
+  // 실시간 버스 — 노선 색 점, 큰 지도에는 번호도
+  for (const b of buses.list()) if (b.x > x0 && b.x < x1 && b.z > z0 && b.z < z1){
+    const [a, c] = P([b.x, b.z]), r = Math.min(Wd, Ht) * (isBig ? 0.013 : 0.036);
+    g.fillStyle = b.col; g.strokeStyle = '#fff'; g.lineWidth = r * 0.5; g.beginPath(); g.arc(a, c, r, 0, Math.PI * 2); g.fill(); g.stroke();
+    if (isBig){ g.font = `700 ${Math.round(Wd / 32)}px 'IBM Plex Sans KR',sans-serif`; g.textBaseline = 'middle'; g.lineWidth = Wd / 130; g.strokeText(b.no, a + r * 1.7, c); g.fillText(b.no, a + r * 1.7, c); }
+  }
   // 나 — 보는 쪽을 가리키는 세모 (얼굴 쪽 = (sin face, cos face))
   const s = Math.min(Wd, Ht) * (isBig ? 0.03 : 0.085);
   g.translate(Wd / 2, Ht / 2); g.rotate(-me.face + Math.PI);
@@ -406,6 +418,8 @@ function frame(now){
     let d = want - me.face; d = Math.atan2(Math.sin(d), Math.cos(d));
     me.face += d * Math.min(1, dt * 10);
   }
+  const bp = buses.push(me.x, me.z, lastG + me.y, R);      // 지나가는 버스는 옆으로 밀어낸다
+  if (bp && !blocker.blocked(me.x + bp[0], me.z + bp[1], R, lastG)){ me.x += bp[0]; me.z += bp[1]; }
   if (me.y > 0 || me.vy > 0){
     me.vy -= GRAVITY * dt; me.y += me.vy * dt;
     if (me.y <= 0){ me.y = 0; me.vy = 0; }
@@ -448,6 +462,8 @@ function frame(now){
   if (now - signAt > 400){ signAt = now; placeSigns(); }
   if (now - mapAt > 250){ mapAt = now; drawMaps(); }
   tickCity(now / 1000);
+  if (origin) buses.update(now, dt);
+  $('#busCredit').hidden = !buses.state().routes;
   if (now - sigAt > 240){ sigAt = now; const sec = serverNow() / 1000; for (const t of tiles.values()) if (t.signals) t.signals(sec); }
   paintSky(now);
   renderer.render(scene, camera);
