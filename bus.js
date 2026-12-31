@@ -109,7 +109,17 @@ export class BusHub extends DurableObject {
         const o = {}; this.chk = { at: Date.now(), o };
         const t = async (n, f) => { try { o[n] = await f(); } catch (e){ o[n] = this.clean(e && e.message || e); } };
         const key = this.env.BUS_API_KEY.trim();
+        // 보내는 꼴이 틀렸는지 가린다 — 이름 · 주소 · 형식을 바꿔 보고, 틀린 키의 답과 견준다 (키는 글자 수만 알린다)
+        const raw = (n, u) => t(n, async () => { const r = await fetch(u, { signal: AbortSignal.timeout(9000) }); return r.status + ' ' + this.clean(await r.text()); });
+        const P = 'ws.bus.go.kr/api/rest/buspos/getBusPosByRtid?', Q = 'busRouteId=100100025', bad = '0'.repeat(63) + '1';
+        o['키 글자 수'] = `${this.env.BUS_API_KEY.length} (다듬으면 ${key.length}, 16진수 ${/^[0-9a-f]+$/.test(key)})`;
         await Promise.all([
+          raw('이름 ServiceKey', `http://${P}ServiceKey=${encodeURIComponent(key)}&${Q}`),
+          raw('XML', `http://${P}serviceKey=${encodeURIComponent(key)}&${Q}`),
+          raw('https', `https://${P}serviceKey=${encodeURIComponent(key)}&${Q}`),
+          raw('틀린 키', `http://${P}serviceKey=${bad}&${Q}`),
+          raw('키 없음', `http://${P}${Q}`),
+          raw('경기 틀린 키', `https://apis.data.go.kr/6410000/buslocationservice/v2/getBusLocationListv2?serviceKey=${bad}&routeId=200000085&format=json`),
           t('정류소정보', async () => 'ok ' + (await this.ask('stationinfo/getStationByPos', { tmX: HUB.lng, tmY: HUB.lat, radius: 100 })).length),
           t('노선정보', async () => 'ok ' + (await this.ask('busRouteInfo/getBusRouteList', { strSrch: '146' })).length),
           t('버스위치', async () => 'ok ' + (await this.ask('buspos/getBusPosByRtid', { busRouteId: '100100025' })).length),
