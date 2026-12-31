@@ -18,11 +18,14 @@
     "bindings": [
       { "name": "PRESENCE", "class_name": "Presence" },
       // 레이즈 계정 금고 (raise.js) — 잠근 SQLite 한 곳
-      { "name": "RAISE", "class_name": "RaiseVault" }
+      { "name": "RAISE", "class_name": "RaiseVault" },
+      // 실시간 버스 (bus.js) — 받은 위치를 모두가 나눠 쓴다 (하루 호출 한도)
+      { "name": "BUS", "class_name": "BusHub" }
     ]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Presence"] },
-    { "tag": "v2", "new_sqlite_classes": ["RaiseVault"] }
+    { "tag": "v2", "new_sqlite_classes": ["RaiseVault"] },
+    { "tag": "v3", "new_sqlite_classes": ["BusHub"] }
   ]
 }
