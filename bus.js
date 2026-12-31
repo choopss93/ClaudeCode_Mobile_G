@@ -104,6 +104,20 @@ export class BusHub extends DurableObject {
       for (let i = 0; i < this.cat.n; i++) if (m.get('r:' + i)) this.cat.routes.push(m.get('r:' + i));
       this.saved = this.cat.routes.length;
     }
+    if (op === 'check'){        // 키가 서비스마다 살아 있는가 — 10분에 한 번만 (키를 막 신청하면 서비스마다 켜지는 때가 다르다)
+      if (!this.chk || Date.now() - this.chk.at > 600000){
+        const o = {}; this.chk = { at: Date.now(), o };
+        const t = async (n, f) => { try { o[n] = await f(); } catch (e){ o[n] = this.clean(e && e.message || e); } };
+        const key = this.env.BUS_API_KEY.trim();
+        await Promise.all([
+          t('정류소정보', async () => 'ok ' + (await this.ask('stationinfo/getStationByPos', { tmX: HUB.lng, tmY: HUB.lat, radius: 100 })).length),
+          t('노선정보', async () => 'ok ' + (await this.ask('busRouteInfo/getBusRouteList', { strSrch: '146' })).length),
+          t('버스위치', async () => 'ok ' + (await this.ask('buspos/getBusPosByRtid', { busRouteId: '100100025' })).length),
+          t('경기위치', async () => { const r = await fetch(`https://apis.data.go.kr/6410000/buslocationservice/v2/getBusLocationListv2?serviceKey=${key.includes('%') ? key : encodeURIComponent(key)}&routeId=200000085&format=json`, { signal: AbortSignal.timeout(9000) }); return r.status + ' ' + this.clean(await r.text()); }),
+        ]);
+      }
+      return json(this.chk);
+    }
     if (op === 'routes'){
       if (!this.cat || !this.cat.done || Date.now() - this.cat.at > WEEK){
         if (this.bad && Date.now() - this.bad.at < 60000) return json({ error: '버스 정보를 받지 못했어요', why: this.bad.why, routes: this.cat ? this.cat.routes : [] }, this.cat && this.cat.routes.length ? 200 : 502);
